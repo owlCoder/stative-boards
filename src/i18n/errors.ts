@@ -3,6 +3,7 @@ import { toCyrillic } from "./cyrillic";
 
 /** Server messages are written in Serbian; this is their English wording. */
 const EN: Record<string, string> = {
+  "Provera protiv botova nije uspela. Pokušajte ponovo.": "The bot check failed. Please try again.",
   "Link za testiranje nije važeći ili je već iskorišćen": "This testing link is not valid or was already used",
   "Opišite kako se greška ponavlja": "Describe how the bug happens",
   "Projekat ne može testirati sam sebe": "A project cannot test itself",

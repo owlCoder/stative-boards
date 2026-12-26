@@ -25,6 +25,7 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3004}
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
+      BOT_CHECK: ${BOT_CHECK:-on}
       TZ: ${TZ:-Europe/Belgrade}
     ports:
       - "${APP_PORT:-3004}:3004"

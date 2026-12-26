@@ -9,6 +9,7 @@ import { invitesService } from "@/application/invites.service";
 import { usersService } from "@/application/users.service";
 import { auth, signupAllowed } from "@/lib/auth";
 import { fail, type ActionResult } from "@/lib/action-result";
+import { passesBotCheck } from "@/lib/bot-check";
 import { clearLoginFailures, clientIp, isLoginThrottled, recordLoginFailure } from "@/lib/login-throttle";
 
 /** A path on this application only, so a crafted link cannot send users elsewhere. */
@@ -16,9 +17,16 @@ function safeNext(next: unknown): string {
   return typeof next === "string" && /^\/(?![\/\\])/.test(next) ? next : "/";
 }
 
+const BOT_CHECK_FAILED = "Provera protiv botova nije uspela. Pokušajte ponovo.";
+
+function altchaField(input: unknown): unknown {
+  return (input as { altcha?: unknown } | null)?.altcha;
+}
+
 export async function loginAction(input: unknown, next?: unknown): Promise<ActionResult> {
   const parsed = loginSchema.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0].message);
+  if (!(await passesBotCheck(altchaField(input)))) return fail(BOT_CHECK_FAILED);
   const { email, password } = parsed.data;
   const requestHeaders = await headers();
   const ip = clientIp(requestHeaders);
@@ -39,6 +47,7 @@ export async function loginAction(input: unknown, next?: unknown): Promise<Actio
 export async function registerAction(input: unknown, inviteToken?: unknown): Promise<ActionResult> {
   const parsed = registerSchema.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0].message);
+  if (!(await passesBotCheck(altchaField(input)))) return fail(BOT_CHECK_FAILED);
   const invite = typeof inviteToken === "string" ? await invitesService.findUsable(inviteToken) : null;
   if (!invite && !signupAllowed()) return fail("Registracija je moguća samo uz pozivni link");
   if (await usersService.getByEmail(parsed.data.email)) {

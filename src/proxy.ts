@@ -1,7 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/register", "/api/health"];
+const PUBLIC_PATHS = ["/login", "/register", "/api/health", "/api/altcha"];
 /** Token-gated pages that must open without an account. */
 const PUBLIC_PREFIXES = ["/board/", "/join/", "/qa/"];
 

@@ -28,7 +28,8 @@ is never the check. A project always keeps at least one administrator, enforced
 under a lock on the project row.
 
 The Better Auth HTTP routes are not mounted. Sign-in and sign-up are server
-actions, which apply `ALLOW_SIGNUP` and throttle failed attempts. Invitation,
+actions, which require a solved ALTCHA challenge (`lib/bot-check.ts`, issued by
+`/api/altcha`), apply `ALLOW_SIGNUP` and throttle failed attempts. Invitation,
 testing and session tokens are stored as hashes.
 
 ## Peer testing

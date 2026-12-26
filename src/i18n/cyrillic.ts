@@ -23,5 +23,6 @@ export function toCyrillic(text: string): string {
 
 export function mapStrings<T>(value: T, map: (text: string) => string): T {
   if (typeof value === "string") return map(value) as T;
+  if (Array.isArray(value)) return value.map((child) => mapStrings(child, map)) as T;
   return Object.fromEntries(Object.entries(value as object).map(([key, child]) => [key, mapStrings(child, map)])) as T;
 }

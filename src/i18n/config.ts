@@ -4,13 +4,19 @@ export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "sr";
 export const LOCALE_COOKIE = "NEXT_LOCALE";
 
-export const LOCALE_LABELS: Record<Locale, string> = {
-  sr: "Srpski (latinica)",
-  "sr-Cyrl": "Српски (ћирилица)",
+/** Every language names itself, whatever the interface is set to. */
+export const LOCALE_NAMES: Record<Locale, string> = {
+  sr: "Srpski",
+  "sr-Cyrl": "Српски",
   en: "English",
 };
 
-/** Kratki kodovi u biraču jezika. */
+export const LOCALE_SCRIPTS: Partial<Record<Locale, string>> = {
+  sr: "latinica",
+  "sr-Cyrl": "ћирилица",
+};
+
+/** Short codes shown as the language's badge. */
 export const LOCALE_SHORT: Record<Locale, string> = {
   sr: "SR",
   "sr-Cyrl": "СР",

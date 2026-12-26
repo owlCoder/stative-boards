@@ -236,7 +236,7 @@ function Columns({ project, columns }: SettingsViewProps) {
               onClick={() => !column.isDone && void run(() => setColumnDoneAction(project.id, column.id, true), dict.common.saved)}
               className={`flex h-10 items-center gap-2 rounded-[10px] border px-3 text-xs font-medium ${column.isDone ? "border-lime bg-lime text-[#101112]" : "border-line text-mute hover:bg-sunk"}`}
             >
-              <Icon name="flag" size={14} />
+              <Icon name="flag" size={16} />
               {t.doneColumn}
             </button>
             <IconButton icon="trash" label={`${dict.common.delete}: ${column.name}`} disabled={columns.length === 1} onClick={() => setRemoving(column)} />

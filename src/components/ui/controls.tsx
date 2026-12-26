@@ -21,6 +21,8 @@ interface Look {
   icon?: IconName;
 }
 
+const iconSize = (size: Look["size"]) => (size === "sm" ? 16 : size === "lg" ? 20 : 17);
+
 const look = ({ variant = "secondary", size = "md" }: Look, className?: string) =>
   cx(
     "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border disabled:cursor-default disabled:opacity-50",
@@ -36,7 +38,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, Look {
 export function Button({ variant, size, icon, loading, className, children, disabled, ...rest }: ButtonProps) {
   return (
     <button type="button" {...rest} disabled={disabled || loading} aria-busy={loading || undefined} className={look({ variant, size }, className)}>
-      {loading ? <Spinner size={14} /> : icon ? <Icon name={icon} size={15} /> : null}
+      {loading ? <Spinner size={15} /> : icon ? <Icon name={icon} size={iconSize(size)} /> : null}
       {children}
     </button>
   );
@@ -46,7 +48,7 @@ export function Button({ variant, size, icon, loading, className, children, disa
 export function ButtonLink({ variant, size, icon, className, children, ...rest }: ComponentProps<typeof Link> & Look) {
   return (
     <Link {...rest} className={look({ variant, size }, className)}>
-      {icon && <Icon name={icon} size={15} />}
+      {icon && <Icon name={icon} size={iconSize(size)} />}
       {children}
     </Link>
   );
@@ -219,7 +221,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
             option.value === value ? "bg-raise text-ink shadow-card" : "text-mute hover:text-ink",
           )}
         >
-          {option.icon && <Icon name={option.icon} size={14} />}
+          {option.icon && <Icon name={option.icon} size={16} />}
           {option.label}
         </button>
       ))}

@@ -71,7 +71,7 @@ export function Select<T extends string>({ label, value, options, onChange, disa
       >
         {selected?.icon}
         <span className="min-w-0 flex-1 truncate">{selected?.label}</span>
-        <Icon name="chevron" size={14} className={`text-mute ${open ? "rotate-180" : ""}`} />
+        <Icon name="chevron" size={16} className={`text-mute ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <Popover anchor={anchor} matchWidth onClose={() => setOpen(false)} className="max-h-72 max-w-[calc(100vw-16px)] overflow-y-auto">
@@ -94,7 +94,7 @@ export function Select<T extends string>({ label, value, options, onChange, disa
                   <span className="block truncate">{option.label}</span>
                   {option.hint && <span className="block text-xs font-normal text-mute">{option.hint}</span>}
                 </span>
-                <Icon name="check" size={14} className={option.value === value ? "" : "invisible"} />
+                <Icon name="check" size={16} className={option.value === value ? "" : "invisible"} />
               </button>
             ))}
           </div>

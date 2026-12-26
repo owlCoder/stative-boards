@@ -1,12 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>Stative Boards</title>
-  <g stroke="#6b6f66" stroke-width="4.5" stroke-linecap="round" fill="none">
-    <path d="M19 52l-5 9M45 52l5 9M9 52h46"/>
-  </g>
-  <rect x="4.5" y="4.5" width="55" height="43" rx="10" fill="#c6ff3d" stroke="#101112" stroke-width="4.5"/>
-  <g transform="translate(32 26) scale(.56) translate(-32 -33.5)">
-    <path d="M47.16 11.75A17.5 17.5 0 1 0 32 38V29A8.5 8.5 0 1 1 39.36 16.25Z" fill="#101112"/>
-    <path d="M32 29A17.5 17.5 0 1 1 16.84 55.25L24.64 50.75A8.5 8.5 0 1 0 32 38Z" fill="none" stroke="#101112" stroke-width="4.6" stroke-linejoin="round"/>
-    <circle cx="32" cy="33.5" r="5.2" fill="#101112"/>
+  <rect width="64" height="64" rx="15" fill="#c6ff3d"/>
+  <path d="M8 17a8 8 0 0 1 8-8h32a8 8 0 0 1 8 8v27a8 8 0 0 1-8 8H16a8 8 0 0 1-8-8z" fill="#101112"/>
+  <rect x="14" y="54.5" width="36" height="4" rx="2" fill="#101112"/>
+  <g transform="translate(32 30.5) scale(.6) translate(-32 -33.5)" stroke-width="1.6" stroke-linejoin="round">
+    <path d="M47.16 11.75A17.5 17.5 0 1 0 32 38V29A8.5 8.5 0 1 1 39.36 16.25Z" fill="#c6ff3d" stroke="#c6ff3d"/>
+    <path d="M32 29A17.5 17.5 0 1 1 16.84 55.25L24.64 50.75A8.5 8.5 0 1 0 32 38Z" fill="#fff" stroke="#fff"/>
+    <circle cx="32" cy="33.5" r="4.8" fill="#c6ff3d"/>
   </g>
 </svg>

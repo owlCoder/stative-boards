@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AuthForm } from "@/features/auth/AuthForm";
 import { signupAllowed } from "@/lib/auth";
+import { botCheckEnabled } from "@/lib/bot-check";
 import { resolveSession } from "@/lib/guards";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ invite?: string; qa?: string }> }) {
@@ -9,5 +10,5 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const token = valid(invite);
   const next = valid(qa) && `/qa/${qa}`;
   if (await resolveSession()) redirect(token ? `/join/${token}` : next || "/");
-  return <AuthForm mode="login" inviteToken={token} next={next} signupOpen={signupAllowed()} />;
+  return <AuthForm mode="login" inviteToken={token} next={next} signupOpen={signupAllowed()} botCheck={botCheckEnabled()} />;
 }

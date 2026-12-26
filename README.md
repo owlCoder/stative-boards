@@ -13,6 +13,7 @@ Project boards, backlog and sprints for teams. Open source and self-hosted, by
 - **Peer testing** between projects: one project invites another to test it; the reports land in its backlog as bugs.
 - **People and roles** per project: Administrator, Member, Viewer. Invitation links and a public read-only link.
 - **Export** to JSON and CSV, a printable report, and import of JSON exports (including Tapiz Boards).
+- **Bot protection** on sign-in and sign-up with a self-hosted [ALTCHA](https://altcha.org) proof of work: no third party, no tracking.
 - **Serbian** (Latin and Cyrillic) and **English**, light and dark theme, usable on a phone.
 
 | Task | Peer testing |
@@ -41,6 +42,7 @@ the application starts.
 | `BETTER_AUTH_SECRET` | Session secret, `openssl rand -base64 32`. Required. |
 | `BETTER_AUTH_URL` | The address people use. Set it to your `https://` address in production. |
 | `ALLOW_SIGNUP` | `false` closes registration; invitation links keep working. |
+| `BOT_CHECK` | `off` disables the bot check. The check needs HTTPS or `localhost`, so switch it off if the app is served over plain HTTP. |
 | `APP_PORT` | Port on the host, default 3004. |
 | `TZ` | Time zone for dates and deadlines, default `Europe/Belgrade`. |
 

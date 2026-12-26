@@ -31,7 +31,7 @@ export function ProjectHeader({ project }: { project: Pick<ProjectDto, "id" | "n
               aria-current={active ? "page" : undefined}
               className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium ${active ? "bg-raise shadow-card" : "text-mute hover:text-ink"}`}
             >
-              <Icon name={tab.icon} size={14} />
+              <Icon name={tab.icon} size={16} />
               {tab.label}
             </Link>
           );

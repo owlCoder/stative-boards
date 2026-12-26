@@ -2,24 +2,29 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Button, Field, FormError, Input } from "@/components/ui/controls";
+import { Button, Field, FormError, Input, Spinner } from "@/components/ui/controls";
 import { translateError } from "@/i18n/errors";
 import { useI18n } from "@/i18n/I18nProvider";
 import { loginAction, registerAction } from "@/lib/actions/auth.actions";
+import { Icon } from "@/components/ui/icons";
+import { BotCheck } from "./BotCheck";
+import { useBotCheck } from "./use-bot-check";
 
 /** Sign-in and sign-up share the layout, error handling and invitation hand-off. */
-export function AuthForm({ mode, inviteToken, next, signupOpen }: {
+export function AuthForm({ mode, inviteToken, next, signupOpen, botCheck }: {
   mode: "login" | "register";
   inviteToken?: string;
   /** Where to go after signing in. */
   next?: string;
   signupOpen: boolean;
+  botCheck: boolean;
 }) {
   const { dict, locale } = useI18n();
   const t = dict.auth;
   const register = mode === "register";
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const check = useBotCheck(botCheck);
   const canSignUp = signupOpen || Boolean(inviteToken);
   const invite = inviteToken ? `?invite=${encodeURIComponent(inviteToken)}` : "";
 
@@ -28,6 +33,7 @@ export function AuthForm({ mode, inviteToken, next, signupOpen }: {
     const data = Object.fromEntries(new FormData(event.currentTarget));
     setError(null);
     setLoading(true);
+    data.altcha = await check.solution();
     const result = register
       ? await registerAction(data, inviteToken)
       : await loginAction(data, inviteToken ? `/join/${inviteToken}` : next);
@@ -35,6 +41,8 @@ export function AuthForm({ mode, inviteToken, next, signupOpen }: {
     if (result && !result.ok) {
       setError(translateError(result.error, locale));
       setLoading(false);
+      // A solution is accepted once.
+      check.renew();
     }
   };
 
@@ -78,8 +86,13 @@ export function AuthForm({ mode, inviteToken, next, signupOpen }: {
           required
         />
       </Field>
-      <Button type="submit" variant="primary" size="lg" icon={register ? "userPlus" : "login"} loading={loading}>
+      {botCheck && <BotCheck status={check.status} onRetry={check.renew} />}
+      <Button type="submit" variant="primary" size="lg" disabled={loading} aria-busy={loading || undefined} className="w-full !justify-between !pr-1.5">
+        <span className="size-9" />
         {register ? t.registerButton : t.loginButton}
+        <span className="grid size-9 place-items-center rounded-lg bg-[#101112] text-[#c6ff3d]">
+          {loading ? <Spinner size={18} /> : <Icon name={register ? "userPlus" : "arrow"} size={20} />}
+        </span>
       </Button>
       <p className="text-center text-sm text-mute">
         {register ? t.haveAccount : canSignUp ? t.noAccount : null}{" "}

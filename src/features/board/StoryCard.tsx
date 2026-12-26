@@ -18,7 +18,7 @@ export function BugMark() {
   const { dict } = useI18n();
   return (
     <span className="flex items-center gap-1 rounded-md bg-orabg px-1.5 py-0.5 text-[11px] font-semibold text-ora">
-      <Icon name="bug" size={11} />
+      <Icon name="bug" size={13} />
       {dict.testing.bug}
     </span>
   );
@@ -79,13 +79,13 @@ export function StoryCard({ story, fraction, steps, compact }: StoryCardProps) {
       <div className="flex items-center gap-3 text-mute">
         {story.commentCount > 0 && (
           <span className="flex items-center gap-1">
-            <Icon name="chat" size={13} />
+            <Icon name="chat" size={15} />
             <Mono>{story.commentCount}</Mono>
           </span>
         )}
         {story.taskCount > 0 && (
           <span className="flex items-center gap-1">
-            <Icon name="check" size={13} />
+            <Icon name="check" size={15} />
             <Mono>{story.tasksDone}/{story.taskCount}</Mono>
           </span>
         )}

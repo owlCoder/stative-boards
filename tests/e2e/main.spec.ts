@@ -73,7 +73,23 @@ test("a team plans and runs a sprint", async ({ page, browser }) => {
   await test.step("visitor is sent to sign in and registers", async () => {
     await page.goto("/");
     await expect(page).toHaveURL(/\/login$/);
+    await expect(page.locator('[data-status="done"]')).toBeVisible();
     await shot(page, "01-prijava");
+
+    // The board on the sign-in screen can be tried out.
+    const demoCard = page.getByRole("button", { name: /Urediti kolone table/ });
+    const from = (await demoCard.boundingBox())!;
+    const to = (await page.locator('[data-column="done"]').boundingBox())!;
+    await page.mouse.move(from.x + 20, from.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 60, from.y + 30, { steps: 4 });
+    await page.mouse.move(to.x + to.width / 2, to.y + 80, { steps: 12 });
+    await page.mouse.up();
+    await expect(page.getByText("Gotovo 2 od 4")).toBeVisible();
+
+    await page.getByRole("combobox", { name: "Jezik" }).click();
+    await shot(page, "01b-jezik");
+    await page.keyboard.press("Escape");
     await page.getByRole("link", { name: "Otvorite nalog" }).click();
     await register(page, owner);
     await expect(page.getByRole("heading", { name: "Projekti", level: 1 })).toBeVisible();
@@ -277,11 +293,15 @@ test("a team plans and runs a sprint", async ({ page, browser }) => {
     await shot(page, "08-o-sistemu");
     await page.goto("/account");
     await page.getByRole("button", { name: "Tamna" }).click();
-    await page.getByRole("button", { name: "EN" }).click();
+    const language = (label: string) => page.getByRole("combobox", { name: label });
+    await language("Jezik").click();
+    await page.getByRole("option", { name: /English/ }).click();
     await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
-    await page.getByRole("button", { name: "СР" }).click();
+    await language("Language").click();
+    await page.getByRole("option", { name: /Српски/ }).click();
     await expect(page.getByRole("heading", { name: "Налог" })).toBeVisible();
-    await page.getByRole("button", { name: "SR", exact: true }).click();
+    await language("Језик").click();
+    await page.getByRole("option", { name: /Srpski/ }).click();
     await expect(page.getByRole("heading", { name: "Nalog" })).toBeVisible();
     await page.goto("/");
     await page.getByRole("link", { name: /Studentski servis/ }).first().click();

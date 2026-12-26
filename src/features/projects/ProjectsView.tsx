@@ -92,7 +92,7 @@ export function ProjectsView({ projects }: { projects: ProjectDto[] }) {
                     <div className="h-full rounded-full bg-progress" style={{ width: `${share * 100}%` }} />
                   </div>
                   <div className="flex items-center justify-between text-xs text-mute">
-                    <span className="flex items-center gap-1.5"><Icon name="users" size={14} />{fmt(t.members, { count: project.memberCount ?? 1 })}</span>
+                    <span className="flex items-center gap-1.5"><Icon name="users" size={16} />{fmt(t.members, { count: project.memberCount ?? 1 })}</span>
                     {project.role && <Tag>{dict.roles[project.role]}</Tag>}
                   </div>
                 </Link>

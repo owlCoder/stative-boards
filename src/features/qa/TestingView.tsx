@@ -30,7 +30,7 @@ function Meta({ status, deadline }: { status: QaStatus; deadline: string }) {
     <>
       <Tag tone={STATUS_TONE[status]}>{dict.testing.sessionStatuses[status]}</Tag>
       <span className="flex items-center gap-1.5 text-xs text-mute">
-        <Icon name="calendar" size={13} />
+        <Icon name="calendar" size={15} />
         {fmt(dict.testing.until, { date: getSelectedLabel(INTL_LOCALES[locale], deadline) })}
       </span>
     </>
