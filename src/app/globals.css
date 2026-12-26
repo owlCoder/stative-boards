@@ -1,302 +1,180 @@
 @import "tailwindcss";
-/* animate-in/animate-out utility-ji (slide/fade) za bočne panele i on-page forme. */
-@import "tw-animate-css";
-@import "@tapizlabs/ui/theme.css";
-@import "@tapizlabs/ui/tailwind-theme.css";
-@import "../features/landing/landing.css";
-@import "./auth.css";
-@import "./oss.css";
-
-/* Komponente design systema nose Tailwind klase u dist bundle-u —
-   bez ovoga Tailwind ne generiše njihove utility klase (node_modules se ne skenira). */
-@source "../../node_modules/@tapizlabs/ui/dist/index.js";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Tapiz UI polish overrides — portovano iz tapiz-reactjs-ui/src/index.css
-   da se aplikacije vizuelno poklapaju. Lokalni tokeni su izvor istine nad @tapizlabs/ui. */
+/* "Stanje" palette. Lime marks what is done or primary; orange marks urgency. */
 :root {
-  --tapiz-bg-page: var(--color-ink-000);
-  --tapiz-bg-canvas: var(--color-ink-000);
-  --tapiz-bg-surface: var(--color-ink-100);
-  --tapiz-bg-surface-raised: var(--color-ink-200);
-  --tapiz-bg-surface-muted: var(--color-ink-100);
-  --tapiz-border-subtle: color-mix(in srgb, var(--color-border) 72%, transparent);
-  --tapiz-border-strong: var(--color-border-hi);
-  --tapiz-text-primary: var(--color-txt-1);
-  --tapiz-text-secondary: var(--color-txt-2);
-  --tapiz-text-muted: var(--color-txt-3);
-  --tapiz-accent: var(--color-primary-300);
-  --tapiz-accent-hover: var(--color-primary-400);
-  --tapiz-accent-soft: color-mix(in srgb, var(--color-primary-300) 13%, transparent);
-  --tapiz-accent-contrast: var(--color-ink-000);
-  --tapiz-warning: var(--color-signal-400);
-}
-
-html {
-  scroll-behavior: smooth;
-}
-
-/* Glatka promena teme — crossfade preko View Transitions API (kao /ui). */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 220ms;
-  animation-timing-function: ease;
-}
-
-/* Tokom View Transition crossfade-a tema mora da se promeni atomarno.
-   Lokalni animate-in elementi inace zaobidju guard iz design systema i vizuelno kaskaju. */
-html.theme-switching *,
-html.theme-switching *::before,
-html.theme-switching *::after {
-  transition-property: none !important;
-  transition-duration: 0s !important;
-}
-
-html,
-body {
-  min-height: 100%;
-  background: var(--tapiz-bg-page);
-  color: var(--tapiz-text-primary);
-}
-
-/* PageHeader + InfoBanner spacing kao u /ui. */
-.page-header:has(+ .app-info-banner) {
-  margin-bottom: 0;
-  border-bottom: none;
-  padding-bottom: 0;
-}
-
-:where(div:has(> .page-header):has(+ .app-info-banner)) > .page-header {
-  margin-bottom: 0;
-  border-bottom: none;
-  padding-bottom: 0;
-}
-
-.page-header + .app-info-banner,
-:where(div:has(> .page-header)) + .app-info-banner {
-  margin-top: 0.5rem;
-}
-
-/* Mekši info baneri — ista korekcija kao u /ui (presvetla ivica u dark, preslaba u light temi). */
-.app-info-banner,
-[class*="InfoBanner"],
-:where(.tapiz-info-banner) {
-  border-color: var(--color-border) !important;
-  background: var(--color-ink-200) !important;
-  color: var(--color-primary-300) !important;
-}
-
-html:not(.dark) .app-info-banner,
-html:not(.dark) [class*="InfoBanner"],
-html:not(.dark) :where(.tapiz-info-banner) {
-  border-color: var(--color-border) !important;
-  background: var(--color-ink-200) !important;
-  color: var(--color-primary-700) !important;
-}
-
-/* Accent icon box-ovi iz design systema treba da imaju primary border, ne neutralni. */
-[class*="border-[var(--tapiz-border-strong)]"][class*="bg-[var(--color-icon-bg)]"][class*="text-[var(--tapiz-accent)]"] {
-  border-color: var(--tapiz-accent) !important;
-}
-
-.card-hover:hover {
-  border-color: var(--tapiz-accent) !important;
-}
-
-/* rounded, glassy inputs sa accent focus prstenom (kanonska auth forma).
-   design-system InputGroup je namerno bez radius-a (oštar) — consumer ga
-   zaobljava. overflow: hidden je obavezan jer su prefix/suffix unutrašnji
-   div-ovi pravougaoni i probili bi zaobljeni ugao roditelja. */
-.auth-page .auth-input-group,
-.settings-input-group {
-  border-radius: 12px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--color-ink-200) 82%, transparent);
-}
-
-.auth-input-group > div:first-child,
-.settings-input-group > div:first-child {
-  border-right: 0 !important;
-}
-
-/* theme.css u @layer base stavlja na input:focus signal stripe + 1px ring sa !important —
-   unutar grupa se ring vidi kao signal ivica uz desnu stranu inputa. Override mora biti
-   u istom @layer base (important deklaracije iz layera pobeđuju nelejerovane), a fokus
-   stil (levi signal) nosi wrapper grupe kroz focus-within. */
-@layer base {
-  .auth-input-group input,
-  .auth-input-group input:focus,
-  .auth-input-group input:focus-visible,
-  .settings-input-group input,
-  .settings-input-group input:focus,
-  .settings-input-group input:focus-visible {
-    border: 0 !important;
-    outline: 0 !important;
-    box-shadow: none !important;
-  }
-}
-
-/* Peer QA add-pair selectovi treba da budu niži da legnu uz sm button. */
-input.qa-compact-field,
-select.qa-compact-field,
-select.qa-pair-select {
-  height: 2.5rem !important;
-  min-height: 2.5rem !important;
-  line-height: 1.25rem !important;
-  padding-top: 0.5rem !important;
-  padding-bottom: 0.5rem !important;
-}
-
-input.qa-compact-field {
-  padding-left: 0.75rem !important;
-  padding-right: 0.75rem !important;
-}
-
-select.qa-compact-field,
-select.qa-pair-select {
-  padding-left: 0.75rem !important;
-  padding-right: 2rem !important;
-}
-
-/* Scrollbar-ovi u brutal/enterprise stilu umesto browser default-a. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border-hi) var(--color-ink-100);
-}
-
-*::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
-}
-
-*::-webkit-scrollbar-track {
-  background: var(--color-ink-100);
-  border-left: 1px solid var(--color-border);
-}
-
-*::-webkit-scrollbar-thumb {
-  background: var(--color-border-hi);
-  border: 3px solid var(--color-ink-100);
-}
-
-*::-webkit-scrollbar-thumb:hover {
-  background: var(--color-txt-3);
-}
-
-/* theme.css u @layer base stavlja backdrop-filter/opacity na .tapiz-landing-navbar__drawer
-   preko @supports-generisanog !important (Tailwind color-mix fallback) — override mora biti
-   u istom @layer base (important deklaracije iz layer-a pobeđuju nelejerovane), inače mobilni
-   meni ostaje providan/blur-ovan uprkos !important van layer-a. */
-@layer base {
-  .tapiz-landing-navbar__drawer {
-    background: var(--lp-bg) !important;
-    opacity: 1 !important;
-  }
-
-  .tapiz-landing-navbar__scrim {
-    background: rgba(0, 0, 0, 0.5) !important;
-  }
-}
-
-/* Mekši skeleton-i bez obzira na lokalnu implementaciju. */
-.skeleton,
-[aria-hidden="true"].skeleton {
-  border: none !important;
-  box-shadow: none !important;
-}
-
-.animate-pulse :is(.bg-gray-100, .bg-gray-200, .bg-primary-50, .bg-primary-100),
-:is(.bg-gray-100, .bg-gray-200, .bg-primary-50, .bg-primary-100).animate-pulse {
-  background: linear-gradient(90deg,
-    color-mix(in srgb, var(--color-txt-3) 10%, var(--color-ink-100)) 25%,
-    var(--color-ink-300) 50%,
-    color-mix(in srgb, var(--color-txt-3) 10%, var(--color-ink-100)) 75%) !important;
-  background-size: 800px 100% !important;
-  border-color: var(--color-border) !important;
-}
-
-
-/* ==========================================================================
- * TAPIZ BOARDS OSS: ONE GLOBAL TEAL PALETTE
- *
- * Last in the stylesheet on purpose. The packaged UI theme and Tailwind
- * define defaults earlier: these higher-specificity html root declarations
- * must win in both modes, including portals, auth, settings and public views.
- *
- * All major surfaces are neutral grays (light) or charcoal (dark).
- * Only interactive detail accents are teal; no indigo, tinted page backgrounds
- * or additional user-selectable color skins.
- * ========================================================================== */
-html:root:not(.dark) {
+  --app: #f1f1ec;
+  --main: #f8f8f4;
+  --surf: #ffffff;
+  --sunk: #e8e8e1;
+  --raise: #ffffff;
+  --ink: #101112;
+  --mute: #5a5d56;
+  --line: #e1e1d9;
+  --lime: #c6ff3d;
+  --vio: #4f3fc4;
+  --ora: #a8420c;
+  --viobg: #ebe8ff;
+  --orabg: #ffe9dd;
+  --progress: #101112;
+  --card-shadow: 0 1px 2px rgb(16 17 18 / 0.06), 0 4px 14px rgb(16 17 18 / 0.05);
+  --pop-shadow: 0 4px 8px rgb(16 17 18 / 0.08), 0 16px 40px rgb(16 17 18 / 0.14);
   color-scheme: light;
-  --color-ink-000: #f8f9fb;
-  --color-ink-100: #ffffff;
-  --color-ink-200: #f3f4f6;
-  --color-ink-300: #e9ebef;
-  --color-ink-400: #dfe3e8;
-  --color-border: #d9dde3;
-  --color-border-hi: #bec4cc;
-  --color-txt-1: #20252c;
-  --color-txt-2: #4b5563;
-  --color-txt-3: #687281;
-  --color-txt-4: #727c89;
-  --color-primary-50: #f3f4f6;
-  --color-primary-100: #e9ebef;
-  --color-primary-200: #d7dce2;
-  --color-primary-300: #0b5e66;
-  --color-primary-400: #09515a;
-  --color-primary-500: #0a5660;
-  --color-primary-600: #084b53;
-  --color-primary-700: #063f46;
-  --color-primary-800: #0a373d;
-  --color-primary-900: #082b30;
-  --color-tint-lavender: #f3f4f6;
-  --color-icon-bg: #f3f4f6;
-  --tapiz-accent: #0b5e66;
-  --tapiz-accent-hover: #09515a;
-  --tapiz-accent-soft: rgba(11, 94, 102, .065);
-  --tapiz-accent-contrast: #ffffff;
 }
-html:root.dark {
+
+.dark {
+  --app: #0a0a0b;
+  --main: #0a0a0b;
+  --surf: #141518;
+  --sunk: #101114;
+  --raise: #1b1c21;
+  --ink: #f2f0ea;
+  --mute: #9ea3aa;
+  --line: #27282e;
+  --vio: #b3a6ff;
+  --ora: #ff9560;
+  --viobg: #262243;
+  --orabg: #3a2216;
+  --progress: #c6ff3d;
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+  --pop-shadow: 0 16px 40px rgb(0 0 0 / 0.6);
   color-scheme: dark;
-  --color-ink-000: #121417;
-  --color-ink-100: #1a1d21;
-  --color-ink-200: #22262b;
-  --color-ink-300: #2d3238;
-  --color-ink-400: #383e45;
-  --color-border: #383e45;
-  --color-border-hi: #525b65;
-  --color-txt-1: #f3f4f6;
-  --color-txt-2: #cbd0d7;
-  --color-txt-3: #a5aeba;
-  --color-txt-4: #98a3af;
-  --color-primary-50: #22262b;
-  --color-primary-100: #2d3238;
-  --color-primary-200: #383e45;
-  --color-primary-300: #499ba3;
-  --color-primary-400: #5aadb4;
-  --color-primary-500: #3f929a;
-  --color-primary-600: #337e87;
-  --color-primary-700: #286c74;
-  --color-primary-800: #20535b;
-  --color-primary-900: #153f46;
-  --color-tint-lavender: #2d3238;
-  --color-icon-bg: #2d3238;
-  --tapiz-accent: #499ba3;
-  --tapiz-accent-hover: #5aadb4;
-  --tapiz-accent-soft: rgba(73, 155, 163, .085);
-  --tapiz-accent-contrast: #121417;
 }
-/* The old commercial skins may have left a data-skin attribute in storage.
- * No skin may override the only OSS palette, even before hydration. */
-html:root[data-skin]:not(.dark) {
-  --color-primary-300: #0b5e66;
-  --color-primary-400: #09515a;
-  --tapiz-accent: #0b5e66;
+
+@theme inline {
+  --color-app: var(--app);
+  --color-main: var(--main);
+  --color-surf: var(--surf);
+  --color-sunk: var(--sunk);
+  --color-raise: var(--raise);
+  --color-ink: var(--ink);
+  --color-mute: var(--mute);
+  --color-line: var(--line);
+  --color-lime: var(--lime);
+  --color-vio: var(--vio);
+  --color-ora: var(--ora);
+  --color-viobg: var(--viobg);
+  --color-orabg: var(--orabg);
+  --color-progress: var(--progress);
+  --shadow-card: var(--card-shadow);
+  --shadow-pop: var(--pop-shadow);
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 }
-html:root.dark[data-skin] {
-  --color-primary-300: #499ba3;
-  --color-primary-400: #5aadb4;
-  --tapiz-accent: #499ba3;
+
+@layer base {
+  body {
+    background: var(--app);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--vio);
+    outline-offset: 2px;
+  }
+}
+
+/* Modal dialogs and side panels (native <dialog>). */
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+dialog {
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: rise 0.18s ease-out;
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+
+/* Nothing on screen keeps the system look. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--mute) 35%, transparent) transparent;
+  }
+  ::selection {
+    background: var(--lime);
+    color: #101112;
+  }
+  input,
+  textarea {
+    accent-color: var(--progress);
+    caret-color: var(--progress);
+  }
+  input:focus-visible,
+  textarea:focus-visible {
+    outline-offset: 0;
+  }
+  textarea {
+    resize: none;
+    field-sizing: content;
+    min-height: 2.75rem;
+    max-height: 16rem;
+  }
+  textarea[rows="2"] {
+    min-height: 4rem;
+  }
+  textarea[rows="3"] {
+    min-height: 5.5rem;
+  }
+  textarea[rows="4"] {
+    min-height: 7rem;
+  }
+  input[type="number"] {
+    appearance: textfield;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="search"]::-webkit-search-decoration {
+    appearance: none;
+  }
+  input[type="search"]::-webkit-search-cancel-button {
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+    background: var(--mute);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='black' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  input:-webkit-autofill {
+    -webkit-text-fill-color: var(--ink);
+    box-shadow: 0 0 0 40px var(--surf) inset;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border: 1.5px solid var(--mute);
+    border-radius: 6px;
+    background: var(--surf);
+    cursor: pointer;
+  }
+  input[type="radio"] {
+    border-radius: 999px;
+  }
+  input[type="checkbox"]:checked,
+  input[type="radio"]:checked {
+    border-color: var(--lime);
+    background: var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7' fill='none' stroke='%23101112' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 80% no-repeat;
+  }
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
 }

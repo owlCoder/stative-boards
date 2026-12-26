@@ -1,46 +1,74 @@
-# Architecture notes
+# Architecture
 
-This document explains a few decisions specific to the Open Source Edition that aren't obvious from the code alone.
+## Layers
 
-## Project = the original "personal team"
+| Folder | Holds |
+| --- | --- |
+| `src/domain` | Types, Zod schemas and pure rules (roles, sprint chart, capacity). |
+| `src/application` | Services and repository ports. |
+| `src/infrastructure` | Drizzle schema, queries and repositories (PostgreSQL). |
+| `src/lib` | Authentication, access guards, server actions, live updates. |
+| `src/features`, `src/components/ui` | React views and our own controls. |
+| `src/app` | Routes. |
 
-The hosted product's `teams` table already supported two shapes: a **subject-bound team** (`subjectId` set, created by a teaching assistant, joined by students of that subject) and a **personal team** (`subjectId = NULL`, created directly by a user, joined via invite code). All board data — columns, stories, sprints, comments, events — was already keyed by `team_id`, never `subject_id`.
+## Access
 
-The personal-team shape is exactly what a generic "Project" needs: a single owner, an invite code, a board. Rather than inventing a new entity, this edition:
+Projects are private. A person who is not a member gets the same answer as for a
+project that does not exist. Roles are per project; there is no instance
+administrator.
 
-- Renamed `teams` → `projects` (and `teamMembers`/`teamEvents` → `projectMembers`/`projectEvents`, `team_id` → `project_id` everywhere).
-- Dropped `subjectId`, `topicId`, and the subject-only `code` format (`ERS_25_TIM01`) — every project is now what used to be a "personal team."
-- Dropped the `subjects`, `topics`, `qaSessions`, `qaPairs`, `teamGrades`, and `gradeItems` tables entirely, along with the peer-QA and grading UI that depended on them.
+| Role | May |
+| --- | --- |
+| Viewer | Read and comment. |
+| Member | Also change tasks and sprints, report bugs in testing sessions. |
+| Administrator | Also manage people, columns, links, testing sessions, export and Trash. |
 
-This kept the board/story/sprint/comment core structurally identical to the original, so bug fixes in that core can still be cherry-picked in either direction (see [`UPSTREAM_SYNC.md`](UPSTREAM_SYNC.md)).
+Every server action checks the role itself (`src/lib/guards.ts`); hiding a button
+is never the check. A project always keeps at least one administrator, enforced
+under a lock on the project row.
 
-## Trash (soft delete)
+The Better Auth HTTP routes are not mounted. Sign-in and sign-up are server
+actions, which apply `ALLOW_SIGNUP` and throttle failed attempts. Invitation,
+testing and session tokens are stored as hashes.
 
-The original schema had no soft-delete pattern anywhere. This edition adds a nullable `deletedAt` column to `projects`:
+## Peer testing
 
-- Normal queries (`listForUser`, `findById`, invite/public-token lookups) filter on `deletedAt IS NULL`.
-- Deleting a project sets `deletedAt = now()` instead of removing the row — it shows up in **Trash** for its owner, who can restore it (clears `deletedAt`) or permanently delete it.
-- Permanent delete runs in one transaction: it deletes the project's stories first (cascading into `story_tasks` and `comments`), then the project row, whose `onDelete: "cascade"` removes `board_columns`, `sprints`, `project_members` and `project_events`. Stories go first because a single `DELETE FROM projects` reaches them through two cascade paths (`project_id` CASCADE and `board_columns` → `column_id` SET NULL), which MySQL rejects with errno 1452.
+An administrator opens a session and gets a link. An administrator of another
+project accepts it for that project. Members of the testing project report bugs,
+which become tasks of type `bug` in the tested project's backlog. The testers see
+only the reports of their session and the verdict on each; they get no access to
+the tested project.
 
-## Story ordering
+## Task order
 
-`stories.position` is one integer space per column, shared by every sprint, so a column can hold stories that aren't on screen (a planned sprint's carried-over cards, finished cards of past sprints). Order is therefore only meaningful within the list a user actually sees:
+`stories.position` is one sequence per column, shared by all sprints, so order
+only has a meaning within the list a person sees: a board column (the active
+sprint) or the backlog. A move sends the index in that list; the repository locks
+the project row, rebuilds the list, and renumbers it in one `UPDATE`. The same
+lock serialises sprint start and finish, column changes and task numbering.
 
-- a board column = the active sprint's stories in that column;
-- the backlog = every story outside the active sprint.
+`completed_at` is set when a task enters the Done column and cleared when it
+leaves. The sprint chart is computed from it.
 
-A drag & drop move sends the drop index within that visible list. `moveStory` (in `infrastructure/repositories/board/move.queries.ts`) locks the project row, reads the visible list, splices the story in and renumbers that list to `0..n-1`, writing only rows whose position changed in a single `UPDATE … CASE`. Every list query orders by `(position, created_at, id)`, so ties are deterministic. The same project-row lock serializes sprint start/finish and column create/delete, which is what keeps "one active sprint per project" and "finish runs once" true under concurrent requests.
+## Live updates
 
-## Roles: admin vs. member
+A change publishes the project id on an in-process emitter; open pages listen on
+`/api/projects/[id]/events` (server-sent events) and refresh. This assumes one
+application instance. Several instances would need a shared channel such as
+PostgreSQL `LISTEN/NOTIFY`.
 
-The original `role` enum (`assistant` / `student`) mapped to a teaching hierarchy that doesn't exist in a generic self-hosted tool. It's replaced with `admin` / `member`:
+## Interface
 
-- **Admin's only special power is instance/account management** — creating accounts, resetting passwords, activating/deactivating users, and deleting accounts (`/admin/users`). There's a server-enforced rule that at least one active admin must always exist.
-- For everything else — projects, boards, stories, sprints — admin has exactly the same permissions as any other member. There is no assistant-style "owns everything" role bleeding into day-to-day work.
+No component library. Controls that the browser would draw in its own style
+(drop-down lists, date fields, file fields, tooltips, validation messages) are in
+`src/components/ui`; `globals.css` covers scrollbars and the rest.
 
-## What was intentionally left out
+Serbian in Latin script is the source dictionary. The Cyrillic one is
+transliterated from it at run time; English mirrors its shape. Server messages are
+written in Serbian and translated in the browser (`src/i18n/errors.ts`).
 
-- **LMS SSO** (OAuth/PKCE against Tapiz LMS) and **public self-registration** — accounts only exist via admin creation (`npm run create-admin` for the first one, the admin UI for the rest). This is the only realistic bootstrap model for a small self-hosted instance with no institutional identity provider behind it.
-- **Freemium/entitlements** — the original's plan-tier gating existed only to distinguish LMS-backed accounts from standalone ones. With no SSO, that distinction disappears: there are no quotas for projects/boards or project members, and every account gets full access. Each project has its own board.
-- **Native Android app** — it depended on the mobile-only API surface (`/api/mobile/*`), self-registration, and grading, none of which exist in this edition. Only the web app is included.
-- **Peer QA and grading** — these are teaching-specific workflows (cross-team bug review, rubric-based grading) that don't map to a generic team tool.
+## SQL note
+
+In a query without joins Drizzle renders a column as a bare `"id"`. Inside a
+correlated subquery that would bind to the inner table, so subqueries name the
+outer table in full (`${sprints}.id`).

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { storyTaskSchema } from "@/domain/validation/story.schema";
 import { boardService } from "@/application/board.service";
 import { eventsService } from "@/application/events.service";
-import { requireProjectMember } from "@/lib/guards";
+import { requireProjectMember, requireProjectViewer } from "@/lib/guards";
 import { ok, fail, type ActionResult } from "@/lib/action-result";
 import { runAction } from "../helpers";
 import { revalidateBoard } from "@/lib/revalidate";
@@ -17,7 +17,7 @@ export async function getStoryTasksAction(
 ): Promise<ActionResult<Awaited<ReturnType<typeof boardService.getTasks>> extends ActionResult<infer T> ? T : never>> {
   return runAction(async () => {
     const pid = idSchema.parse(projectId);
-    await requireProjectMember(pid);
+    await requireProjectViewer(pid);
     return await boardService.getTasks(pid, idSchema.parse(storyId));
   });
 }

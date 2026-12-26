@@ -2,19 +2,20 @@ import { z } from "zod";
 
 export const nameSchema = z.string().trim().min(1, "Obavezno polje").max(100);
 
-export const emailSchema = z.string().trim().toLowerCase().email("Neispravan email");
+export const emailSchema = z.string().trim().toLowerCase().email("Neispravna email adresa").max(255);
 
-export const passwordSchema = z.string().min(8, "Lozinka mora imati bar 8 znakova");
+export const passwordSchema = z
+  .string()
+  .min(8, "Lozinka mora imati najmanje 8 znakova")
+  .max(128, "Lozinka je predugačka");
 
-/** Admin creates a new member/admin account directly (no self-service registration). */
-export const createUserSchema = z.object({
+export const registerSchema = z.object({
   firstName: nameSchema,
   lastName: nameSchema,
   email: emailSchema,
   password: passwordSchema,
-  role: z.enum(["admin", "member"]).default("member"),
 });
-export type CreateUserInput = z.infer<typeof createUserSchema>;
+export type RegisterInput = z.infer<typeof registerSchema>;
 
 export const updateProfileSchema = z.object({
   firstName: nameSchema,
@@ -28,12 +29,6 @@ export const changePasswordSchema = z.object({
   newPassword: passwordSchema,
 });
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
-
-/** Admin resets another user's password directly — no current-password check. */
-export const adminSetPasswordSchema = z.object({
-  newPassword: passwordSchema,
-});
-export type AdminSetPasswordInput = z.infer<typeof adminSetPasswordSchema>;
 
 export const loginSchema = z.object({
   email: emailSchema,

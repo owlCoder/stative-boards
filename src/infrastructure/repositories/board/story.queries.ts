@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/mysql-core";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/infrastructure/db/client";
 import {
   boardColumns,
@@ -8,6 +8,7 @@ import {
   stories,
   storyTasks,
   projects,
+  projectMembers,
   users,
 } from "@/infrastructure/db/schema";
 import type {
@@ -19,7 +20,7 @@ import type {
   StoryDto,
 } from "@/domain/types";
 import { getColumns } from "./column.queries";
-import { storyOrder } from "./move.queries";
+import { syncCompletedAt, storyOrder } from "./move.queries";
 
 const assignees = alias(users, "assignees");
 const ownProjects = alias(projects, "own_projects");
@@ -32,24 +33,28 @@ export const storyColumns = {
   columnId: stories.columnId,
   sprintId: stories.sprintId,
   sprintName: sprints.name,
+  key: sql<string>`(select p.key from ${projects} p where p.id = ${stories.projectId}) || '-' || ${stories.number}`,
   title: stories.title,
   description: stories.description,
   position: stories.position,
   authorId: stories.authorId,
-  authorName: sql<string>`coalesce(concat(${users.firstName}, ' ', ${users.lastName}), nullif(${stories.authorName}, ''), '')`,
+  authorName: sql<string>`coalesce(${users.firstName} || ' ' || ${users.lastName}, nullif(${stories.authorName}, ''), '')`,
   authorEmail: sql<string>`coalesce(${users.email}, nullif(${stories.authorEmail}, ''), '')`,
   assigneeId: stories.assigneeId,
   assigneeName: sql<
     string | null
-  >`if(${assignees.id} is null, null, concat(${assignees.firstName}, ' ', ${assignees.lastName}))`,
-  storyPoints: stories.storyPoints,
+  >`${assignees.firstName} || ' ' || ${assignees.lastName}`,
   estimatedHours: stories.estimatedHours,
   priority: stories.priority,
+  type: stories.type,
+  severity: stories.severity,
+  bugStatus: stories.bugStatus,
   dueDate: stories.dueDate,
+  completedAt: sql<string | null>`to_char(${stories.completedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`,
   commentCount: sql<number>`(select count(*) from ${comments} where ${comments.storyId} = ${stories.id})`.mapWith(Number),
   taskCount: sql<number>`(select count(*) from ${storyTasks} where ${storyTasks.storyId} = ${stories.id})`.mapWith(Number),
   tasksDone: sql<number>`(select count(*) from ${storyTasks} where ${storyTasks.storyId} = ${stories.id} and ${storyTasks.done} = true)`.mapWith(Number),
-  createdAt: sql<string>`date_format(${stories.createdAt}, '%d.%m.%Y.')`,
+  createdAt: sql<string>`to_char(${stories.createdAt}, 'DD.MM.YYYY.')`,
 };
 
 export function storySelect() {
@@ -124,21 +129,25 @@ export async function getStoriesForExport(projectId: string): Promise<ProjectExp
       projectId: stories.projectId,
       columnId: stories.columnId,
       columnName: boardColumns.name,
+      number: stories.number,
       sprintId: stories.sprintId,
       sprintName: sprints.name,
       title: stories.title,
       description: stories.description,
       position: stories.position,
       authorId: stories.authorId,
-      authorName: sql<string>`coalesce(concat(${exportAuthors.firstName}, ' ', ${exportAuthors.lastName}), nullif(${stories.authorName}, ''), '')`,
+      authorName: sql<string>`coalesce(${exportAuthors.firstName} || ' ' || ${exportAuthors.lastName}, nullif(${stories.authorName}, ''), '')`,
       authorEmail: sql<string>`coalesce(${exportAuthors.email}, nullif(${stories.authorEmail}, ''), '')`,
       assigneeId: stories.assigneeId,
-      assigneeName: sql<string | null>`if(${exportAssignees.id} is null, null, concat(${exportAssignees.firstName}, ' ', ${exportAssignees.lastName}))`,
+      assigneeName: sql<string | null>`${exportAssignees.firstName} || ' ' || ${exportAssignees.lastName}`,
       assigneeEmail: exportAssignees.email,
-      storyPoints: stories.storyPoints,
       estimatedHours: stories.estimatedHours,
       priority: stories.priority,
+      type: stories.type,
+      severity: stories.severity,
+      bugStatus: stories.bugStatus,
       dueDate: stories.dueDate,
+      completedAt: stories.completedAt,
       createdAt: stories.createdAt,
       updatedAt: stories.updatedAt,
     })
@@ -152,6 +161,7 @@ export async function getStoriesForExport(projectId: string): Promise<ProjectExp
 
   return rows.map((row) => ({
     ...row,
+    completedAt: row.completedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   }));
@@ -182,7 +192,7 @@ export async function getCommentsForStoriesExport(storyIds: string[]): Promise<P
       id: comments.id,
       storyId: comments.storyId,
       authorId: comments.authorId,
-      authorName: sql<string>`coalesce(concat(${authors.firstName}, ' ', ${authors.lastName}), nullif(${comments.authorName}, ''), '')`,
+      authorName: sql<string>`coalesce(${authors.firstName} || ' ' || ${authors.lastName}, nullif(${comments.authorName}, ''), '')`,
       authorEmail: sql<string>`coalesce(${authors.email}, nullif(${comments.authorEmail}, ''), '')`,
       body: comments.body,
       createdAt: comments.createdAt,
@@ -207,6 +217,10 @@ export async function getStoriesAssignedToUser(userId: string): Promise<MyWorkIt
     .leftJoin(assignees, eq(assignees.id, stories.assigneeId))
     .leftJoin(sprints, eq(sprints.id, stories.sprintId))
     .innerJoin(ownProjects, eq(ownProjects.id, stories.projectId))
+    .innerJoin(
+      projectMembers,
+      and(eq(projectMembers.projectId, stories.projectId), eq(projectMembers.userId, userId)),
+    )
     .leftJoin(boardColumns, eq(boardColumns.id, stories.columnId))
     // Trashed projects aren't reachable, so their stories don't belong in My Work.
     .where(and(eq(stories.assigneeId, userId), isNull(ownProjects.deletedAt)))
@@ -221,13 +235,28 @@ export async function createStory(input: {
   description: string;
   position: number;
   authorId: string;
+  type?: "bug";
+  severity?: StoryDto["priority"];
+  bugStatus?: "open";
+  qaSessionId?: string;
+  priority?: StoryDto["priority"];
 }): Promise<void> {
   const [author] = await db.select({
-    authorName: sql<string>`concat(${users.firstName}, ' ', ${users.lastName})`,
+    authorName: sql<string>`${users.firstName} || ' ' || ${users.lastName}`,
     authorEmail: users.email,
   }).from(users).where(eq(users.id, input.authorId)).limit(1);
-  if (!author) throw new Error("Autor story-ja nije pronađen");
-  await db.insert(stories).values({ ...input, ...author });
+  if (!author) throw new Error("Autor zadatka nije pronađen");
+  await db.transaction(async (tx) => {
+    // The counter update locks the project row, so two stories can't share a number.
+    const [project] = await tx
+      .update(projects)
+      .set({ nextStoryNumber: sql`${projects.nextStoryNumber} + 1` })
+      .where(eq(projects.id, input.projectId))
+      .returning({ next: projects.nextStoryNumber });
+    if (!project) throw new Error("Projekat ne postoji");
+    await tx.insert(stories).values({ ...input, ...author, number: project.next - 1 });
+    await syncCompletedAt(tx, input.projectId);
+  });
 }
 
 /** Every editable story field, written in one statement after the service validated it. */
@@ -237,7 +266,6 @@ export async function updateStory(
     title: string;
     description: string;
     assigneeId: string | null;
-    storyPoints: number | null;
     estimatedHours: number | null;
     sprintId: string | null;
     columnId: string | null;
@@ -247,7 +275,14 @@ export async function updateStory(
     position?: number;
   },
 ): Promise<void> {
-  await db.update(stories).set(input).where(eq(stories.id, id));
+  await db.transaction(async (tx) => {
+    const [story] = await tx
+      .update(stories)
+      .set(input)
+      .where(eq(stories.id, id))
+      .returning({ projectId: stories.projectId });
+    if (story) await syncCompletedAt(tx, story.projectId);
+  });
 }
 
 /**
@@ -264,7 +299,7 @@ export async function assignStoryFromSuggestion(
     columnId: string;
   },
 ): Promise<boolean> {
-  const [result] = await db
+  const rows = await db
     .update(stories)
     .set({ assigneeId: newAssigneeId })
     .where(and(
@@ -274,8 +309,9 @@ export async function assignStoryFromSuggestion(
       eq(stories.columnId, expected.columnId),
       expected.assigneeId === null ? isNull(stories.assigneeId) : eq(stories.assigneeId, expected.assigneeId),
       expected.estimatedHours === null ? isNull(stories.estimatedHours) : eq(stories.estimatedHours, expected.estimatedHours),
-    ));
-  return result.affectedRows > 0;
+    ))
+    .returning({ id: stories.id });
+  return rows.length > 0;
 }
 
 export async function removeStory(id: string): Promise<void> {

@@ -1,9 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <title>Tapiz Boards OSS</title>
-  <rect width="48" height="48" rx="9" fill="#182329"/>
-  <rect x="5" y="5" width="38" height="38" rx="5" fill="none" stroke="#499ba3" stroke-width="2"/>
-  <rect x="12" y="12" width="10" height="10" rx="1" fill="#79b7bd"/>
-  <rect x="26" y="12" width="10" height="10" rx="1" fill="#499ba3" opacity=".5"/>
-  <rect x="12" y="26" width="10" height="10" rx="1" fill="#499ba3" opacity=".5"/>
-  <rect x="26" y="26" width="10" height="10" rx="1" fill="#499ba3"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Stative Boards</title>
+  <g stroke="#6b6f66" stroke-width="4.5" stroke-linecap="round" fill="none">
+    <path d="M19 52l-5 9M45 52l5 9M9 52h46"/>
+  </g>
+  <rect x="4.5" y="4.5" width="55" height="43" rx="10" fill="#c6ff3d" stroke="#101112" stroke-width="4.5"/>
+  <g transform="translate(32 26) scale(.56) translate(-32 -33.5)">
+    <path d="M47.16 11.75A17.5 17.5 0 1 0 32 38V29A8.5 8.5 0 1 1 39.36 16.25Z" fill="#101112"/>
+    <path d="M32 29A17.5 17.5 0 1 1 16.84 55.25L24.64 50.75A8.5 8.5 0 1 0 32 38Z" fill="none" stroke="#101112" stroke-width="4.6" stroke-linejoin="round"/>
+    <circle cx="32" cy="33.5" r="5.2" fill="#101112"/>
+  </g>
 </svg>

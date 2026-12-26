@@ -9,7 +9,7 @@ export interface PublicDetails {
 export type PublicStory = Pick<
   StoryDto,
   "id" | "title" | "description" | "priority" | "dueDate" | "taskCount" |
-  "tasksDone" | "storyPoints" | "estimatedHours" | "assigneeName" | "authorName" | "createdAt" |
+  "tasksDone" | "estimatedHours" | "key" | "assigneeName" | "authorName" | "createdAt" |
   "sprintName" | "commentCount"
 > & PublicDetails;
 
@@ -31,7 +31,7 @@ export function toPublicStories(
     dueDate: story.dueDate,
     taskCount: story.taskCount,
     tasksDone: story.tasksDone,
-    storyPoints: story.storyPoints,
+    key: story.key,
     estimatedHours: story.estimatedHours,
     assigneeName: story.assigneeName,
     authorName: story.authorName,

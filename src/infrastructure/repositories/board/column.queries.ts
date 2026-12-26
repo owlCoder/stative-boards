@@ -2,7 +2,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/infrastructure/db/client";
 import { boardColumns, sprints, stories } from "@/infrastructure/db/schema";
 import type { BoardColumnDto } from "@/domain/types";
-import { lockProject } from "./move.queries";
+import { lockProject, syncCompletedAt } from "./move.queries";
 
 export async function getColumns(projectId: string): Promise<BoardColumnDto[]> {
   return db
@@ -31,6 +31,7 @@ export async function createColumn(projectId: string, name: string): Promise<voi
     const max = rows[0]?.max;
     const position = max === null || max === undefined ? 0 : Number(max) + 1;
     await tx.insert(boardColumns).values({ projectId, name, position });
+    await syncCompletedAt(tx, projectId);
   });
 }
 
@@ -49,10 +50,12 @@ export async function setColumnWipLimit(id: string, wipLimit: number | null): Pr
  */
 export async function setColumnDone(projectId: string, id: string, isDone: boolean): Promise<void> {
   await db.transaction(async (tx) => {
+    await lockProject(tx, projectId);
     if (isDone) {
       await tx.update(boardColumns).set({ isDone: false }).where(eq(boardColumns.projectId, projectId));
     }
     await tx.update(boardColumns).set({ isDone }).where(eq(boardColumns.id, id));
+    await syncCompletedAt(tx, projectId);
   });
 }
 
@@ -75,5 +78,6 @@ export async function removeColumn(projectId: string, id: string): Promise<void>
       );
     await tx.update(stories).set({ columnId: null }).where(eq(stories.columnId, id));
     await tx.delete(boardColumns).where(eq(boardColumns.id, id));
+    await syncCompletedAt(tx, projectId);
   });
 }

@@ -18,9 +18,8 @@ export interface ReportStory {
 export interface ReportTotals {
   stories: number;
   done: number;
-  storyPoints: number;
-  donePoints: number;
   estimatedHours: number;
+  doneHours: number;
   checklistItems: number;
   checklistDone: number;
   comments: number;
@@ -46,7 +45,7 @@ export interface ProjectReport {
 }
 
 /** The report always derives its metrics from the exported *current* story state.
- * Sprint snapshots can be stale, so never rely on sprint.storyCount/totalPoints.
+ * Sprint snapshots can be stale, so never rely on sprint.storyCount/totalHours.
  */
 export function buildProjectReport(data: ProjectExportData): ProjectReport {
   const doneColumn =
@@ -105,18 +104,16 @@ export function buildProjectReport(data: ProjectExportData): ProjectReport {
     stories.reduce<ReportTotals>((sum, item) => ({
       stories: sum.stories + 1,
       done: sum.done + Number(item.done),
-      storyPoints: sum.storyPoints + (item.story.storyPoints ?? 0),
-      donePoints: sum.donePoints + (item.done ? (item.story.storyPoints ?? 0) : 0),
       estimatedHours: sum.estimatedHours + (item.story.estimatedHours ?? 0),
+      doneHours: sum.doneHours + (item.done ? (item.story.estimatedHours ?? 0) : 0),
       checklistItems: sum.checklistItems + item.tasks.length,
       checklistDone: sum.checklistDone + item.tasks.filter((task) => task.done).length,
       comments: sum.comments + item.comments.length,
     }), {
       stories: 0,
       done: 0,
-      storyPoints: 0,
-      donePoints: 0,
       estimatedHours: 0,
+      doneHours: 0,
       checklistItems: 0,
       checklistDone: 0,
       comments: 0,

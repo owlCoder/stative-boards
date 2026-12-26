@@ -1,17 +1,12 @@
-import { fullName, type ProjectDto, type ProjectExportData } from "@/domain/types";
+import type { ProjectDto, ProjectExportData } from "@/domain/types";
 import { boardRepo } from "@/infrastructure/repositories/board.repo";
 import { eventsRepo } from "@/infrastructure/repositories/events.repo";
 import { projectsRepo } from "@/infrastructure/repositories/projects.repo";
 import { sprintsRepo } from "@/infrastructure/repositories/sprints.repo";
-import { usersRepo } from "@/infrastructure/repositories/users.repo";
 
 export const projectExportService = {
   async load(project: ProjectDto): Promise<ProjectExportData> {
-    const [owner, projectCreatedAt] = await Promise.all([
-      usersRepo.findById(project.ownerId),
-      projectsRepo.createdAt(project.id),
-    ]);
-    if (!owner) throw new Error("Vlasnik projekta nije pronađen");
+    const projectCreatedAt = await projectsRepo.createdAt(project.id);
     if (!projectCreatedAt) throw new Error("Datum kreiranja projekta nije pronađen");
 
     const [members, columns, sprints, stories, activities] = await Promise.all([
@@ -31,21 +26,16 @@ export const projectExportService = {
     ]);
 
     return {
-      formatVersion: 1,
+      formatVersion: 2,
       exportedAt: new Date().toISOString(),
       project: {
         id: project.id,
         name: project.name,
-        ownerId: owner.id,
-        ownerName: fullName(owner),
-        ownerEmail: owner.email,
+        key: project.key,
         githubRepo: project.repoUrl,
         createdAt: projectCreatedAt.toISOString(),
       },
-      members: members.map((member) => ({
-        ...member,
-        isOwner: member.userId === owner.id,
-      })),
+      members,
       columns,
       sprints,
       stories,

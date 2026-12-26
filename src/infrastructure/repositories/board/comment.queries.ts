@@ -7,10 +7,10 @@ const commentColumns = {
   id: comments.id,
   storyId: comments.storyId,
   authorId: comments.authorId,
-  authorName: sql<string>`coalesce(concat(${users.firstName}, ' ', ${users.lastName}), nullif(${comments.authorName}, ''), '')`,
+  authorName: sql<string>`coalesce(${users.firstName} || ' ' || ${users.lastName}, nullif(${comments.authorName}, ''), '')`,
   authorEmail: sql<string>`coalesce(${users.email}, nullif(${comments.authorEmail}, ''), '')`,
   body: comments.body,
-  createdAt: sql<string>`date_format(${comments.createdAt}, '%d.%m.%Y. %H:%i')`,
+  createdAt: sql<string>`to_char(${comments.createdAt}, 'DD.MM.YYYY. HH24:MI')`,
 };
 
 export async function getComments(storyId: string): Promise<CommentDto[]> {
@@ -39,7 +39,7 @@ export async function addComment(
 ): Promise<CommentDto> {
   const id = crypto.randomUUID();
   const [author] = await db.select({
-    authorName: sql<string>`concat(${users.firstName}, ' ', ${users.lastName})`,
+    authorName: sql<string>`${users.firstName} || ' ' || ${users.lastName}`,
     authorEmail: users.email,
   }).from(users).where(eq(users.id, authorId)).limit(1);
   if (!author) throw new Error("Autor komentara nije pronađen");

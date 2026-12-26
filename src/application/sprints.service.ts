@@ -75,7 +75,7 @@ export const sprintsService = {
       if (targetSprint.projectId !== projectId) return fail("Ciljni sprint ne pripada ovom projektu");
       if (targetSprint.id === sprint.id) return fail("Ciljni sprint mora biti različit");
       if (targetSprint.status === "completed") {
-        return fail("Nezavršeni story-ji ne mogu u završen sprint");
+        return fail("Nezavršeni zadaci ne mogu u završen sprint");
       }
     }
 
@@ -122,7 +122,7 @@ export const sprintsService = {
     return ok(undefined);
   },
 
-  /** Autor briše svoje stavke; vlasnik projekta briše bilo koju. */
+  /** Autor briše svoje stavke; administrator projekta briše bilo koju. */
   async removeRetroItem(
     projectId: string,
     itemId: string,

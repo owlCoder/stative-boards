@@ -1,9 +1,9 @@
 import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/mysql-core";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/infrastructure/db/client";
 import { sprintRetroItems, sprints, stories, users } from "@/infrastructure/db/schema";
 import type { SprintsRepo } from "@/application/ports";
-import { lockProject } from "./board/move.queries";
+import { lockProject, syncCompletedAt } from "./board/move.queries";
 import type {
   RetroCategory,
   ProjectExportRetrospective,
@@ -13,6 +13,8 @@ import type {
   SprintStatus,
 } from "@/domain/types";
 
+// The outer table is named in full: without a join Drizzle renders a bare "id",
+// which a subquery would take from its own table.
 const sprintColumns = {
   id: sprints.id,
   projectId: sprints.projectId,
@@ -21,9 +23,9 @@ const sprintColumns = {
   startDate: sprints.startDate,
   endDate: sprints.endDate,
   status: sprints.status,
-  storyCount: sql<number>`(select count(*) from ${stories} where ${stories.sprintId} = ${sprints.id})`.mapWith(Number),
-  totalPoints: sql<number>`(select coalesce(sum(${stories.storyPoints}), 0) from ${stories} where ${stories.sprintId} = ${sprints.id})`.mapWith(Number),
-  retroCount: sql<number>`(select count(*) from ${sprintRetroItems} where ${sprintRetroItems.sprintId} = ${sprints.id})`.mapWith(Number),
+  storyCount: sql<number>`(select count(*) from ${stories} s where s.sprint_id = ${sprints}.id)`.mapWith(Number),
+  totalHours: sql<number>`(select coalesce(sum(s.estimated_hours), 0) from ${stories} s where s.sprint_id = ${sprints}.id)`.mapWith(Number),
+  retroCount: sql<number>`(select count(*) from ${sprintRetroItems} r where r.sprint_id = ${sprints}.id)`.mapWith(Number),
 };
 
 const retroItemColumns = {
@@ -32,9 +34,9 @@ const retroItemColumns = {
   category: sprintRetroItems.category,
   body: sprintRetroItems.body,
   authorId: sprintRetroItems.authorId,
-  authorName: sql<string>`coalesce(concat(${users.firstName}, ' ', ${users.lastName}), nullif(${sprintRetroItems.authorName}, ''), '')`,
+  authorName: sql<string>`coalesce(${users.firstName} || ' ' || ${users.lastName}, nullif(${sprintRetroItems.authorName}, ''), '')`,
   authorEmail: sql<string>`coalesce(${users.email}, nullif(${sprintRetroItems.authorEmail}, ''), '')`,
-  createdAt: sql<string>`date_format(${sprintRetroItems.createdAt}, '%d.%m.%Y.')`,
+  createdAt: sql<string>`to_char(${sprintRetroItems.createdAt}, 'DD.MM.YYYY.')`,
 };
 const exportRetroAuthors = alias(users, "export_retro_authors");
 
@@ -50,8 +52,8 @@ export const sprintsRepo: SprintsRepo = {
         endDate: sprints.endDate,
         status: sprints.status,
         createdAt: sprints.createdAt,
-        storyCount: sql<number>`(select count(*) from ${stories} where ${stories.sprintId} = ${sprints.id})`.mapWith(Number),
-        totalPoints: sql<number>`(select coalesce(sum(${stories.storyPoints}), 0) from ${stories} where ${stories.sprintId} = ${sprints.id})`.mapWith(Number),
+        storyCount: sql<number>`(select count(*) from ${stories} s where s.sprint_id = ${sprints}.id)`.mapWith(Number),
+        totalHours: sql<number>`(select coalesce(sum(s.estimated_hours), 0) from ${stories} s where s.sprint_id = ${sprints}.id)`.mapWith(Number),
       })
       .from(sprints)
       .where(eq(sprints.projectId, projectId))
@@ -121,6 +123,7 @@ export const sprintsRepo: SprintsRepo = {
           .where(and(eq(stories.sprintId, sprintId), isNull(stories.columnId)));
       }
       await tx.update(sprints).set({ status: "active" }).where(eq(sprints.id, sprintId));
+      await syncCompletedAt(tx, projectId);
       return "ok";
     });
   },
@@ -143,11 +146,12 @@ export const sprintsRepo: SprintsRepo = {
     return db.transaction(async (tx) => {
       await lockProject(tx, projectId);
       // Conditional transition: a second, concurrent finish matches no row.
-      const [result] = await tx
+      const finished = await tx
         .update(sprints)
         .set({ status: "completed" })
-        .where(and(eq(sprints.id, sprintId), eq(sprints.status, "active")));
-      if (result.affectedRows === 0) return null;
+        .where(and(eq(sprints.id, sprintId), eq(sprints.status, "active")))
+        .returning({ id: sprints.id });
+      if (finished.length === 0) return null;
       // Unfinished = not in the Done column, decided inside the transaction so a
       // card dragged to Done a moment earlier isn't carried over.
       const unfinished = and(
@@ -156,20 +160,25 @@ export const sprintsRepo: SprintsRepo = {
           ? undefined
           : or(isNull(stories.columnId), ne(stories.columnId, doneColumnId)),
       );
-      const [moved] = await tx
+      const moved = await tx
         .update(stories)
         .set(
           targetSprintId === null
             ? { sprintId: null, columnId: null }
             : { sprintId: targetSprintId },
         )
-        .where(unfinished);
-      return moved.affectedRows;
+        .where(unfinished)
+        .returning({ id: stories.id });
+      await syncCompletedAt(tx, projectId);
+      return moved.length;
     });
   },
 
   async remove(id: string, status: SprintStatus): Promise<void> {
     await db.transaction(async (tx) => {
+      const [target] = await tx.select({ projectId: sprints.projectId }).from(sprints).where(eq(sprints.id, id));
+      if (!target) return;
+      await lockProject(tx, target.projectId);
       // Stories of a planned/active sprint return to the backlog without a
       // column; completed sprints keep their finished stories where they are.
       // The FK (on delete set null) then detaches them from the sprint.
@@ -177,6 +186,7 @@ export const sprintsRepo: SprintsRepo = {
         await tx.update(stories).set({ columnId: null }).where(eq(stories.sprintId, id));
       }
       await tx.delete(sprints).where(eq(sprints.id, id));
+      await syncCompletedAt(tx, target.projectId);
     });
   },
 
@@ -196,7 +206,7 @@ export const sprintsRepo: SprintsRepo = {
         id: sprintRetroItems.id,
         sprintId: sprintRetroItems.sprintId,
         authorId: sprintRetroItems.authorId,
-        authorName: sql<string>`coalesce(concat(${exportRetroAuthors.firstName}, ' ', ${exportRetroAuthors.lastName}), nullif(${sprintRetroItems.authorName}, ''), '')`,
+        authorName: sql<string>`coalesce(${exportRetroAuthors.firstName} || ' ' || ${exportRetroAuthors.lastName}, nullif(${sprintRetroItems.authorName}, ''), '')`,
         authorEmail: sql<string>`coalesce(${exportRetroAuthors.email}, nullif(${sprintRetroItems.authorEmail}, ''), '')`,
         category: sprintRetroItems.category,
         body: sprintRetroItems.body,
@@ -226,7 +236,7 @@ export const sprintsRepo: SprintsRepo = {
     body: string,
   ): Promise<void> {
     const [author] = await db.select({
-      authorName: sql<string>`concat(${users.firstName}, ' ', ${users.lastName})`,
+      authorName: sql<string>`${users.firstName} || ' ' || ${users.lastName}`,
       authorEmail: users.email,
     }).from(users).where(eq(users.id, authorId)).limit(1);
     if (!author) throw new Error("Autor retrospektive nije pronađen");

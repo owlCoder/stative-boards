@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { repoUrlSchema } from "./project.schema";
+import { projectKeyFromName } from "@/domain/services/project-key";
+import { projectRoleSchema, repoUrlSchema } from "./project.schema";
 
 const uuid = z.string().uuid();
 const isoTimestamp = z.string().refine((value) => {
@@ -7,10 +8,10 @@ const isoTimestamp = z.string().refine((value) => {
   return (
     !Number.isNaN(date.getTime()) &&
     date.getTime() >= Date.UTC(1970, 0, 1) &&
-    date.getTime() <= Date.UTC(2038, 0, 19, 3, 14, 7) &&
+    date.getTime() <= Date.UTC(9999, 0, 1) &&
     date.toISOString() === value
   );
-}, "Datum i vrijeme moraju biti u ISO 8601 UTC formatu");
+}, "Datum i vreme moraju biti u ISO 8601 UTC formatu");
 const isoDay = z.string().refine((value) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -18,20 +19,18 @@ const isoDay = z.string().refine((value) => {
 }, "Datum mora biti u formatu YYYY-MM-DD");
 const email = z.string().email().max(255);
 const nonNegativeInt = z.number().int().min(0).max(2_147_483_647);
-const mysqlText = z.string().refine(
+const longText = z.string().refine(
   (value) => new TextEncoder().encode(value).byteLength <= 65_535,
   "Tekst prelazi maksimalnu veličinu za bazu podataka",
 );
 
-export const projectImportSchema = z.object({
-  formatVersion: z.literal(1),
+const currentSchema = z.object({
+  formatVersion: z.literal(2),
   exportedAt: isoTimestamp,
   project: z.object({
     id: uuid,
     name: z.string().trim().min(3).max(100),
-    ownerId: uuid,
-    ownerName: z.string().trim().min(1).max(201),
-    ownerEmail: email,
+    key: z.string().regex(/^[A-Z0-9]{1,10}$/),
     githubRepo: z.union([repoUrlSchema, z.null()]),
     createdAt: isoTimestamp,
   }).strict(),
@@ -41,7 +40,7 @@ export const projectImportSchema = z.object({
     lastName: z.string().trim().min(1).max(100),
     email,
     joinedAt: isoTimestamp,
-    isOwner: z.boolean(),
+    role: projectRoleSchema,
     weeklyCapacityHours: z.number().int().min(0).max(168).nullable().optional(),
   }).strict()),
   columns: z.array(z.object({
@@ -56,23 +55,24 @@ export const projectImportSchema = z.object({
     id: uuid,
     projectId: uuid,
     name: z.string().trim().min(1).max(100),
-    goal: mysqlText.nullable(),
+    goal: longText.nullable(),
     startDate: isoDay,
     endDate: isoDay,
     status: z.enum(["planned", "active", "completed"]),
     createdAt: isoTimestamp,
     storyCount: nonNegativeInt,
-    totalPoints: nonNegativeInt,
+    totalHours: nonNegativeInt,
   }).strict()),
   stories: z.array(z.object({
     id: uuid,
     projectId: uuid,
     columnId: uuid.nullable(),
     columnName: z.string().max(100).nullable(),
+    number: z.number().int().min(1).max(1_000_000),
     sprintId: uuid.nullable(),
     sprintName: z.string().max(100).nullable(),
     title: z.string().min(1).max(255),
-    description: mysqlText.nullable(),
+    description: longText.nullable(),
     position: nonNegativeInt,
     authorId: uuid.nullable(),
     authorName: z.string().trim().min(1).max(201),
@@ -80,10 +80,13 @@ export const projectImportSchema = z.object({
     assigneeId: uuid.nullable(),
     assigneeName: z.string().max(201).nullable(),
     assigneeEmail: email.nullable(),
-    storyPoints: nonNegativeInt.nullable(),
     estimatedHours: z.number().int().min(0).max(999).nullable().optional(),
     priority: z.enum(["low", "medium", "high"]),
+    type: z.enum(["story", "bug"]).default("story"),
+    severity: z.enum(["low", "medium", "high"]).nullable().default(null),
+    bugStatus: z.enum(["open", "confirmed", "not_a_bug", "resolved"]).nullable().default(null),
     dueDate: isoDay.nullable(),
+    completedAt: isoTimestamp.nullable(),
     createdAt: isoTimestamp,
     updatedAt: isoTimestamp,
   }).strict()),
@@ -101,7 +104,7 @@ export const projectImportSchema = z.object({
     authorId: uuid.nullable(),
     authorName: z.string().trim().min(1).max(201),
     authorEmail: email,
-    body: mysqlText,
+    body: longText,
     createdAt: isoTimestamp,
   }).strict()),
   retrospectives: z.array(z.object({
@@ -139,42 +142,42 @@ export const projectImportSchema = z.object({
   }).strict()),
 }).strict();
 
-export type ProjectImportData = z.infer<typeof projectImportSchema>;
+/**
+ * Format 1 is the export of the earlier Tapiz Boards releases. It had a project
+ * owner and story points instead of roles and story numbers.
+ */
+type LegacyRecord = Record<string, unknown>;
 
-export interface ProjectImportIdentity {
-  sourceId: string;
-  name: string;
-  email: string;
-  isMember: boolean;
-}
+const without = (record: LegacyRecord, ...keys: string[]): LegacyRecord =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
 
-export function getProjectImportIdentities(data: ProjectImportData): ProjectImportIdentity[] {
-  const identities = new Map<string, ProjectImportIdentity>();
-  const add = (sourceId: string | null, name: string, address: string, isMember = false) => {
-    if (sourceId === null) return;
-    const current = identities.get(sourceId);
-    if (current) {
-      current.isMember ||= isMember;
-      return;
-    }
-    identities.set(sourceId, { sourceId, name, email: address, isMember });
+function upgradeVersion1(value: unknown): unknown {
+  const source = value as LegacyRecord | null;
+  if (!source || source.formatVersion !== 1) return value;
+  const project = without((source.project ?? {}) as LegacyRecord, "ownerId", "ownerName", "ownerEmail");
+  const list = (items: unknown): LegacyRecord[] => (Array.isArray(items) ? items : []);
+  const order = [...list(source.stories)].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  const numbers = new Map(order.map((story, index) => [story.id, index + 1]));
+  return {
+    ...source,
+    formatVersion: 2,
+    project: { ...project, key: projectKeyFromName(String(project.name ?? "")) },
+    members: list(source.members).map((member) => ({
+      ...without(member, "isOwner"),
+      role: member.isOwner ? "admin" : "member",
+    })),
+    sprints: list(source.sprints).map((sprint) => ({ ...without(sprint, "totalPoints"), totalHours: 0 })),
+    stories: list(source.stories).map((story) => ({
+      ...without(story, "storyPoints"),
+      number: numbers.get(story.id),
+      completedAt: null,
+    })),
   };
-
-  for (const member of data.members) {
-    add(member.userId, `${member.firstName} ${member.lastName}`, member.email, true);
-  }
-  add(data.project.ownerId, data.project.ownerName, data.project.ownerEmail);
-  for (const story of data.stories) {
-    add(story.authorId, story.authorName, story.authorEmail);
-    if (story.assigneeId && story.assigneeName && story.assigneeEmail) {
-      add(story.assigneeId, story.assigneeName, story.assigneeEmail);
-    }
-  }
-  for (const comment of data.comments) add(comment.authorId, comment.authorName, comment.authorEmail);
-  for (const retro of data.retrospectives) add(retro.authorId, retro.authorName, retro.authorEmail);
-  for (const activity of data.activities) add(activity.actorId, activity.actorName, activity.actorEmail);
-  return [...identities.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
+
+export const projectImportSchema = z.preprocess(upgradeVersion1, currentSchema);
+
+export type ProjectImportData = z.infer<typeof currentSchema>;
 
 function uniqueIds(values: string[]): boolean {
   return new Set(values).size === values.length;
@@ -219,20 +222,17 @@ export function projectImportRelationshipError(data: ProjectImportData): string 
     return "Datum početka sprinta ne može biti posle datuma završetka.";
   }
   if (data.stories.some((story) => story.createdAt > story.updatedAt)) {
-    return "Datum izmene story-ja ne može biti pre datuma kreiranja.";
+    return "Datum izmene zadatka ne može biti pre datuma kreiranja.";
   }
-  if (
-    data.members.filter((item) => item.isOwner && item.userId === data.project.ownerId).length !== 1 ||
-    data.members.filter((item) => item.isOwner).length !== 1
-  ) {
-    return "Vlasnik projekta mora biti naveden kao jedini vlasnik među članovima.";
+  if (!uniqueIds(data.stories.map((story) => String(story.number)))) {
+    return "Datoteka sadrži duplirane brojeve zadataka.";
   }
   if (data.stories.some((item) =>
     (item.columnId !== null && !columnIds.has(item.columnId)) ||
     (item.sprintId !== null && !sprintIds.has(item.sprintId)) ||
     (item.assigneeId !== null && (item.assigneeName === null || item.assigneeEmail === null))
   )) {
-    return "Story sadrži neispravnu vezu ka koloni, sprintu ili assignee-ju.";
+    return "Zadatak sadrži neispravnu vezu ka koloni, sprintu ili zaduženoj osobi.";
   }
   if (
     data.tasks.some((item) => !storyIds.has(item.storyId)) ||

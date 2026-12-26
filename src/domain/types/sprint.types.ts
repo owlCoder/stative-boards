@@ -11,7 +11,8 @@ export interface SprintDto {
   endDate: string;
   status: SprintStatus;
   storyCount: number;
-  totalPoints: number;
+  /** Sum of the estimates, in hours. */
+  totalHours: number;
   retroCount: number;
 }
 

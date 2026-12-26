@@ -9,17 +9,13 @@ import type {
   ProjectExportActivity,
 } from "@/domain/types";
 
-/**
- * [start, end) bounds for whole days, as 'yyyy-mm-dd 00:00:00' literals compared
- * in the session time zone exactly like `date(created_at)` was — but sargable,
- * so the (project_id, created_at) index is used instead of scanning every event.
- */
+/** [start, end) bounds for whole days; sargable, so the (project_id, created_at) index is used. */
 function dayRange(fromIso: string, toIso: string) {
-  const end = new Date(`${toIso}T00:00:00Z`);
-  end.setUTCDate(end.getUTCDate() + 1);
+  const end = new Date(`${toIso}T00:00:00`);
+  end.setDate(end.getDate() + 1);
   return and(
-    gte(projectEvents.createdAt, sql`${`${fromIso} 00:00:00`}`),
-    lt(projectEvents.createdAt, sql`${`${end.toISOString().slice(0, 10)} 00:00:00`}`),
+    gte(projectEvents.createdAt, new Date(`${fromIso}T00:00:00`)),
+    lt(projectEvents.createdAt, end),
   );
 }
 
@@ -32,7 +28,7 @@ export const eventsRepo: EventsRepo = {
     storyId: string | null = null,
   ): Promise<void> {
     const [actor] = await db.select({
-      actorName: sql<string>`concat(${users.firstName}, ' ', ${users.lastName})`,
+      actorName: sql<string>`${users.firstName} || ' ' || ${users.lastName}`,
       actorEmail: users.email,
     }).from(users).where(eq(users.id, actorId)).limit(1);
     if (!actor) throw new Error("Autor aktivnosti nije pronađen");
@@ -41,8 +37,11 @@ export const eventsRepo: EventsRepo = {
 
   /** Retention: deletes events older than `cutoff`. Returns the number of rows deleted. */
   async deleteOlderThan(cutoff: Date): Promise<number> {
-    const [result] = await db.delete(projectEvents).where(lt(projectEvents.createdAt, cutoff));
-    return result.affectedRows;
+    const rows = await db
+      .delete(projectEvents)
+      .where(lt(projectEvents.createdAt, cutoff))
+      .returning({ id: projectEvents.id });
+    return rows.length;
   },
 
   async listByDay(projectId: string, dayIso: string): Promise<ProjectEventDto[]> {
@@ -50,10 +49,10 @@ export const eventsRepo: EventsRepo = {
       .select({
         id: projectEvents.id,
         type: projectEvents.type,
-        actorName: sql<string>`coalesce(concat(${users.firstName}, ' ', ${users.lastName}), nullif(${projectEvents.actorName}, ''), '')`,
+        actorName: sql<string>`coalesce(${users.firstName} || ' ' || ${users.lastName}, nullif(${projectEvents.actorName}, ''), '')`,
         storyId: projectEvents.storyId,
         detail: projectEvents.detail,
-        time: sql<string>`date_format(${projectEvents.createdAt}, '%H:%i')`,
+        time: sql<string>`to_char(${projectEvents.createdAt}, 'HH24:MI')`,
       })
       .from(projectEvents)
       .leftJoin(users, eq(users.id, projectEvents.actorId))
@@ -66,7 +65,7 @@ export const eventsRepo: EventsRepo = {
   async daysInRange(projectId: string, fromIso: string, toIso: string): Promise<ActivityDay[]> {
     return db
       .select({
-        day: sql<string>`date_format(${projectEvents.createdAt}, '%Y-%m-%d')`,
+        day: sql<string>`to_char(${projectEvents.createdAt}, 'YYYY-MM-DD')`,
         count: sql<number>`count(*)`.mapWith(Number),
       })
       .from(projectEvents)
@@ -76,7 +75,7 @@ export const eventsRepo: EventsRepo = {
           dayRange(fromIso, toIso),
         ),
       )
-      .groupBy(sql`date_format(${projectEvents.createdAt}, '%Y-%m-%d')`);
+      .groupBy(sql`1`);
   },
 
   async dueStoriesByDay(projectId: string, dayIso: string): Promise<string[]> {
@@ -94,7 +93,7 @@ export const eventsRepo: EventsRepo = {
         id: projectEvents.id,
         projectId: projectEvents.projectId,
         actorId: projectEvents.actorId,
-        actorName: sql<string>`coalesce(concat(${users.firstName}, ' ', ${users.lastName}), nullif(${projectEvents.actorName}, ''), '')`,
+        actorName: sql<string>`coalesce(${users.firstName} || ' ' || ${users.lastName}, nullif(${projectEvents.actorName}, ''), '')`,
         actorEmail: sql<string>`coalesce(${users.email}, nullif(${projectEvents.actorEmail}, ''), '')`,
         type: projectEvents.type,
         storyId: projectEvents.storyId,

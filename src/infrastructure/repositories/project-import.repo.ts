@@ -1,4 +1,4 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { ProjectImportData } from "@/domain/validation/project-import.schema";
 import {
   boardColumns,
@@ -10,9 +10,9 @@ import {
   sprints,
   stories,
   storyTasks,
-  users,
 } from "@/infrastructure/db/schema";
 import { db } from "@/infrastructure/db/client";
+import { syncCompletedAt } from "./board/move.queries";
 
 const INSERT_BATCH_SIZE = 250;
 
@@ -35,8 +35,7 @@ async function insertInBatches<T>(
 
 export async function insertImportedProject(
   data: ProjectImportData,
-  ownerId: string,
-  sourceUserMappings: Record<string, string>,
+  importer: { id: string; email: string },
   confirmDuplicate: boolean,
 ): Promise<ProjectImportResult> {
   const projectId = crypto.randomUUID();
@@ -47,76 +46,34 @@ export async function insertImportedProject(
   const commentIds = new Map(data.comments.map((item) => [item.id, crypto.randomUUID()]));
   const retroIds = new Map(data.retrospectives.map((item) => [item.id, crypto.randomUUID()]));
   const activityIds = new Map(data.activities.map((item) => [item.id, crypto.randomUUID()]));
-  const projectMemberSourceIds = new Set(data.members.map((member) => member.userId));
+  // Only the importer is linked to an account; everyone else stays a name on
+  // their stories and comments and can be invited afterwards.
+  const self = data.members.find((member) => member.email.toLowerCase() === importer.email.toLowerCase());
   const localUserId = (sourceId: string | null) =>
-    sourceId === null ? null : sourceUserMappings[sourceId] ?? null;
+    sourceId !== null && sourceId === self?.userId ? importer.id : null;
 
   return db.transaction(async (tx): Promise<ProjectImportResult> => {
-    const [previousImport] = await tx
-      .select({ importedAt: projects.importedAt })
-      .from(projects)
-      .where(eq(projects.importedFromProjectId, data.project.id))
-      .orderBy(desc(projects.importedAt))
-      .limit(1)
-      .for("update");
+    const previousImport = await findExistingProjectImport(data.project.id, importer.id);
     if (previousImport && !confirmDuplicate) {
-      return {
-        status: "confirmation-required",
-        previousImport: {
-          importedAt: previousImport.importedAt?.toISOString() ?? null,
-        },
-      };
-    }
-
-    const mappedLocalIds = [...new Set(Object.values(sourceUserMappings))];
-    if (mappedLocalIds.length > 0) {
-      const localUsers = await tx
-        .select({ id: users.id, isActive: users.isActive })
-        .from(users)
-        .where(inArray(users.id, mappedLocalIds));
-      if (localUsers.length !== mappedLocalIds.length || localUsers.some((user) => !user.isActive)) {
-        throw new Error("Neki povezani korisnički nalozi ne postoje ili nisu aktivni.");
-      }
+      return { status: "confirmation-required", previousImport };
     }
 
     await tx.insert(projects).values({
       id: projectId,
       name: data.project.name,
-      ownerId,
+      key: data.project.key,
+      nextStoryNumber: Math.max(0, ...data.stories.map((story) => story.number)) + 1,
+      createdById: importer.id,
       importedFromProjectId: data.project.id,
       importedAt: new Date(),
       repoUrl: data.project.githubRepo,
       createdAt: new Date(data.project.createdAt),
     });
-
-    const ownerMember = data.members.find((member) => member.isOwner)
-      ?? data.members.find((member) => localUserId(member.userId) === ownerId);
     await tx.insert(projectMembers).values({
       projectId,
-      userId: ownerId,
-      weeklyCapacityHours: ownerMember?.weeklyCapacityHours ?? null,
-    });
-    const memberRows = new Map<string, { joinedAt: Date; weeklyCapacityHours: number | null }>();
-    for (const member of data.members) {
-      const mappedId = localUserId(member.userId);
-      if (!mappedId || mappedId === ownerId) continue;
-      const joinedAt = new Date(member.joinedAt);
-      const previous = memberRows.get(mappedId);
-      if (!previous || joinedAt < previous.joinedAt) {
-        memberRows.set(mappedId, {
-          joinedAt,
-          weeklyCapacityHours: member.weeklyCapacityHours ?? null,
-        });
-      }
-    }
-    const importedMembers = [...memberRows].map(([userId, row]) => ({
-      projectId,
-      userId,
-      joinedAt: row.joinedAt,
-      weeklyCapacityHours: row.weeklyCapacityHours,
-    }));
-    await insertInBatches(importedMembers, async (batch) => {
-      await tx.insert(projectMembers).values(batch);
+      userId: importer.id,
+      role: "admin",
+      weeklyCapacityHours: self?.weeklyCapacityHours ?? null,
     });
 
     const importedColumns = data.columns.map((column) => ({
@@ -148,6 +105,7 @@ export async function insertImportedProject(
     const importedStories = data.stories.map((story) => ({
       id: storyIds.get(story.id)!,
       projectId,
+      number: story.number,
       columnId: story.columnId ? columnIds.get(story.columnId)! : null,
       sprintId: story.sprintId ? sprintIds.get(story.sprintId)! : null,
       title: story.title,
@@ -156,14 +114,14 @@ export async function insertImportedProject(
       authorId: localUserId(story.authorId),
       authorName: story.authorName,
       authorEmail: story.authorEmail,
-      assigneeId:
-        story.assigneeId && projectMemberSourceIds.has(story.assigneeId)
-          ? localUserId(story.assigneeId)
-          : null,
-      storyPoints: story.storyPoints,
+      assigneeId: localUserId(story.assigneeId),
       estimatedHours: story.estimatedHours ?? null,
       priority: story.priority,
+      type: story.type,
+      severity: story.severity,
+      bugStatus: story.bugStatus,
       dueDate: story.dueDate,
+      completedAt: story.completedAt ? new Date(story.completedAt) : null,
       createdAt: new Date(story.createdAt),
       updatedAt: new Date(story.updatedAt),
     }));
@@ -224,16 +182,22 @@ export async function insertImportedProject(
     await insertInBatches(importedActivities, async (batch) => {
       await tx.insert(projectEvents).values(batch);
     });
+    await syncCompletedAt(tx, projectId);
     return { status: "imported", projectId };
   });
 }
 
 export async function findExistingProjectImport(
   sourceProjectId: string,
+  userId: string,
 ): Promise<ExistingProjectImport | null> {
   const [previousImport] = await db
     .select({ importedAt: projects.importedAt })
     .from(projects)
+    .innerJoin(
+      projectMembers,
+      and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, userId)),
+    )
     .where(eq(projects.importedFromProjectId, sourceProjectId))
     .orderBy(desc(projects.importedAt))
     .limit(1);

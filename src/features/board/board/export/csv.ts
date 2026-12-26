@@ -21,27 +21,16 @@ function createCsv<T extends object>(rows: T[], columns: CsvColumn<T>[]): string
 
 export function createProjectCsvFiles(data: ProjectExportData): Record<string, string> {
   return {
-    "project.csv": createCsv([{
-      id: data.project.id,
-      name: data.project.name,
-      owner_id: data.project.ownerId,
-      owner_name: data.project.ownerName,
-      owner_email: data.project.ownerEmail,
-      github_repo: data.project.githubRepo,
-      created_at: data.project.createdAt,
-      exported_at: data.exportedAt,
-    }], [
+    "project.csv": createCsv([{ ...data.project, exportedAt: data.exportedAt }], [
       { key: "id", header: "project_id" }, { key: "name", header: "project_name" },
-      { key: "owner_id", header: "owner_id" }, { key: "owner_name", header: "owner_name" },
-      { key: "owner_email", header: "owner_email" }, { key: "github_repo", header: "github_repo" },
-      { key: "created_at", header: "created_at" },
-      { key: "exported_at", header: "exported_at" },
+      { key: "key", header: "project_key" }, { key: "githubRepo", header: "github_repo" },
+      { key: "createdAt", header: "created_at" }, { key: "exportedAt", header: "exported_at" },
     ]),
     "members.csv": createCsv(data.members, [
       { key: "userId", header: "user_id" }, { key: "firstName", header: "first_name" },
       { key: "lastName", header: "last_name" }, { key: "email", header: "email" },
       { key: "weeklyCapacityHours", header: "weekly_capacity_hours" },
-      { key: "joinedAt", header: "joined_at" }, { key: "isOwner", header: "is_owner" },
+      { key: "joinedAt", header: "joined_at" }, { key: "role", header: "role" },
     ]),
     "columns.csv": createCsv(data.columns, [
       { key: "id", header: "column_id" }, { key: "projectId", header: "project_id" },
@@ -53,7 +42,7 @@ export function createProjectCsvFiles(data: ProjectExportData): Record<string, s
       { key: "name", header: "name" }, { key: "goal", header: "goal" },
       { key: "startDate", header: "start_date" }, { key: "endDate", header: "end_date" },
       { key: "status", header: "status" }, { key: "createdAt", header: "created_at" },
-      { key: "storyCount", header: "story_count" }, { key: "totalPoints", header: "total_points" },
+      { key: "storyCount", header: "story_count" }, { key: "totalHours", header: "total_hours" },
     ]),
     "stories.csv": createCsv(data.stories, [
       { key: "id", header: "story_id" }, { key: "projectId", header: "project_id" },
@@ -63,9 +52,10 @@ export function createProjectCsvFiles(data: ProjectExportData): Record<string, s
       { key: "position", header: "position" }, { key: "authorId", header: "author_id" },
       { key: "authorName", header: "author_name" }, { key: "authorEmail", header: "author_email" },
       { key: "assigneeId", header: "assignee_id" }, { key: "assigneeName", header: "assignee_name" },
-      { key: "assigneeEmail", header: "assignee_email" }, { key: "storyPoints", header: "story_points" },
+      { key: "assigneeEmail", header: "assignee_email" }, { key: "number", header: "number" },
       { key: "estimatedHours", header: "estimated_hours" },
       { key: "priority", header: "priority" }, { key: "dueDate", header: "due_date" },
+      { key: "completedAt", header: "completed_at" },
       { key: "createdAt", header: "created_at" }, { key: "updatedAt", header: "updated_at" },
     ]),
     "tasks.csv": createCsv(data.tasks, [

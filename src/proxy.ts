@@ -1,31 +1,25 @@
-import NextAuth from "next-auth";
-import { NextResponse } from "next/server";
-import { authConfig } from "@/lib/auth.config";
+import { getSessionCookie } from "better-auth/cookies";
+import { NextResponse, type NextRequest } from "next/server";
 
-const { auth } = NextAuth(authConfig);
+const PUBLIC_PATHS = ["/login", "/register", "/api/health"];
+/** Token-gated pages that must open without an account. */
+const PUBLIC_PREFIXES = ["/board/", "/join/", "/qa/"];
 
-export default auth((req) => {
-  const { nextUrl } = req;
-  const user = req.auth?.user;
-  const isAuthPage = nextUrl.pathname === "/login";
-  const isPublic =
-    isAuthPage ||
-    ["/", "/status", "/changelog", "/privacy-policy", "/terms-of-service", "/api/health"].includes(nextUrl.pathname) ||
-    // Cron routes authenticate themselves via Bearer CRON_SECRET, not session.
-    nextUrl.pathname.startsWith("/api/cron/") ||
-    // Public read-only board view via token.
-    nextUrl.pathname.startsWith("/board/");
-
-  if (!user && !isPublic) {
-    return NextResponse.redirect(new URL("/login", nextUrl));
+/**
+ * A cheap redirect for visitors without a session cookie. It is not the access
+ * check: pages and actions verify the session against the database (guards.ts).
+ */
+export default function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (PUBLIC_PATHS.includes(pathname) || PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+    return NextResponse.next();
   }
-  if (user && isAuthPage) {
-    return NextResponse.redirect(new URL("/", nextUrl));
+  if (!getSessionCookie(request, { cookiePrefix: "stative-boards" })) {
+    return NextResponse.redirect(new URL("/login", request.url));
   }
   return NextResponse.next();
-});
+}
 
 export const config = {
-  // api/auth + api/cron self-authenticate and skip the session proxy.
-  matcher: ["/((?!api/auth|api/cron|_next/static|_next/image|favicon.ico|icon.svg).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|robots.txt).*)"],
 };

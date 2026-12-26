@@ -4,7 +4,6 @@ import type { ProjectEventType } from "@/domain/types/event.types";
 
 export interface ProjectExportMember extends ProjectMemberDto {
   joinedAt: string;
-  isOwner: boolean;
 }
 
 export interface ProjectExportSprint {
@@ -17,7 +16,7 @@ export interface ProjectExportSprint {
   status: "planned" | "active" | "completed";
   createdAt: string;
   storyCount: number;
-  totalPoints: number;
+  totalHours: number;
 }
 
 export interface ProjectExportStory {
@@ -25,6 +24,7 @@ export interface ProjectExportStory {
   projectId: string;
   columnId: string | null;
   columnName: string | null;
+  number: number;
   sprintId: string | null;
   sprintName: string | null;
   title: string;
@@ -36,10 +36,13 @@ export interface ProjectExportStory {
   assigneeId: string | null;
   assigneeName: string | null;
   assigneeEmail: string | null;
-  storyPoints: number | null;
   estimatedHours: number | null;
   priority: "low" | "medium" | "high";
+  type: "story" | "bug";
+  severity: "low" | "medium" | "high" | null;
+  bugStatus: "open" | "confirmed" | "not_a_bug" | "resolved" | null;
   dueDate: string | null;
+  completedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -87,14 +90,12 @@ export interface ProjectExportActivity {
 }
 
 export interface ProjectExportData {
-  formatVersion: 1;
+  formatVersion: 2;
   exportedAt: string;
   project: {
     id: string;
     name: string;
-    ownerId: string;
-    ownerName: string;
-    ownerEmail: string;
+    key: string;
     githubRepo: string | null;
     createdAt: string;
   };

@@ -7,9 +7,10 @@ import {
   sprintSchema,
   sprintStatusSchema,
 } from "@/domain/validation/sprint.schema";
+import { canAdminister } from "@/domain/services/project-roles";
 import { sprintsService } from "@/application/sprints.service";
 import { eventsService } from "@/application/events.service";
-import { requireProjectMember } from "@/lib/guards";
+import { requireProjectMember, requireProjectViewer } from "@/lib/guards";
 import { revalidateBoard } from "@/lib/revalidate";
 import { ok, fail, type ActionResult } from "@/lib/action-result";
 import { runAction } from "./helpers";
@@ -103,7 +104,7 @@ export async function getSprintRetroAction(
 ): Promise<ActionResult<Awaited<ReturnType<typeof sprintsService.getRetro>> extends ActionResult<infer T> ? T : never>> {
   return runAction(async () => {
     const pid = idSchema.parse(projectId);
-    await requireProjectMember(pid);
+    await requireProjectViewer(pid);
     return await sprintsService.getRetro(pid, idSchema.parse(sprintId));
   });
 }
@@ -131,7 +132,8 @@ export async function deleteSprintRetroItemAction(
 ): Promise<ActionResult> {
   return runAction(async () => {
     const pid = idSchema.parse(projectId);
-    const { user, canManage: canModerate } = await requireProjectMember(pid);
+    const { user, role } = await requireProjectMember(pid);
+    const canModerate = canAdminister(role);
     const result = await sprintsService.removeRetroItem(pid, idSchema.parse(itemId), user.id, canModerate);
     if (!result.ok) return result;
     revalidateBoard(pid);

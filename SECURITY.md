@@ -1,20 +1,10 @@
-# Security Policy
+# Security
 
-## Supported versions
+Only the `main` branch is supported.
 
-Only the `main` branch is supported. There are no maintained release branches — always deploy from the latest `main`.
+Please do not report a vulnerability in a public issue. Use
+[GitHub's private reporting](https://github.com/owlCoder/stative-boards/security/advisories/new)
+or write to <support@stative.nl>, with the impact and the steps to reproduce.
 
-## Reporting a vulnerability
-
-Please do not open a public issue for security vulnerabilities. Instead, use [GitHub's private security advisory feature](https://github.com/owlCoder/tapiz-boards-oss/security/advisories/new) for this repository.
-
-Include:
-- A description of the vulnerability and its impact.
-- Steps to reproduce, if possible.
-- Any suggested fix or mitigation.
-
-We'll acknowledge reports as soon as possible and work with you on a fix before any public disclosure.
-
-## Scope notes
-
-This is a self-hosted application — you are responsible for securing your own deployment (database access, `AUTH_SECRET` secrecy, TLS on your public URL, and keeping dependencies up to date). Reports about missing hardening in a user's own deployment (rather than in the application code itself) are still welcome as suggestions but are not treated as vulnerabilities in this project.
+Running your own installation, you are responsible for its TLS, secrets,
+database access, backups and updates.

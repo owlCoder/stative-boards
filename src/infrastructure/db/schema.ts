@@ -1,176 +1,357 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  date,
   index,
-  int,
-  mysqlEnum,
-  mysqlTable,
+  integer,
+  pgEnum,
+  pgTable,
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
-} from "drizzle-orm/mysql-core";
+} from "drizzle-orm/pg-core";
 
 const id = () =>
-  varchar("id", { length: 36 })
+  text("id")
     .primaryKey()
     .$defaultFn(() => crypto.randomUUID());
 
-export const users = mysqlTable("users", {
+const at = (name: string) => timestamp(name, { withTimezone: true });
+const createdAt = () => at("created_at").notNull().defaultNow();
+const updatedAt = () =>
+  at("updated_at")
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+// ── Accounts (tables owned by Better Auth) ──────────────────────────────────
+
+export const users = pgTable("user", {
   id: id(),
+  name: text("name").notNull(),
   firstName: varchar("first_name", { length: 100 }).notNull(),
   lastName: varchar("last_name", { length: 100 }).notNull(),
   email: varchar("email", { length: 255 }).notNull().unique(),
-  passwordHash: varchar("password_hash", { length: 255 }).notNull(),
-  /** admin = instance/account management + normal member; member = normal user. */
-  role: mysqlEnum("role", ["admin", "member"]).notNull().default("member"),
-  /** Deactivated account → false (login refused, row stays for FK history). */
-  isActive: boolean("is_active").notNull().default(true),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
 });
 
-export const projects = mysqlTable("projects", {
-  id: id(),
-  name: varchar("name", { length: 100 }).notNull(),
-  ownerId: varchar("owner_id", { length: 36 })
-    .notNull()
-    .references(() => users.id, { onDelete: "restrict" }),
-  importedFromProjectId: varchar("imported_from_project_id", { length: 36 }),
-  importedAt: timestamp("imported_at"),
-  /** Token for the public read-only board view; NULL = link disabled. */
-  publicToken: varchar("public_token", { length: 36 }).unique(),
-  /** Public GitHub repo linked to the project; NULL = not linked. */
-  repoUrl: varchar("repo_url", { length: 255 }),
-  /** Soft delete — set when moved to Trash; NULL = active project. */
-  deletedAt: timestamp("deleted_at"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (t) => [index("ix_projects_imported_from").on(t.importedFromProjectId)]);
-
-export const projectMembers = mysqlTable(
-  "project_members",
+export const sessions = pgTable(
+  "session",
   {
-    projectId: varchar("project_id", { length: 36 })
-      .notNull()
-      .references(() => projects.id, { onDelete: "cascade" }),
-    userId: varchar("user_id", { length: 36 })
+    id: id(),
+    userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    expiresAt: at("expires_at").notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("ix_session_user").on(t.userId)],
+);
+
+export const accounts = pgTable(
+  "account",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: at("access_token_expires_at"),
+    refreshTokenExpiresAt: at("refresh_token_expires_at"),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("ix_account_user").on(t.userId)],
+);
+
+export const verifications = pgTable(
+  "verification",
+  {
+    id: id(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: at("expires_at").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("ix_verification_identifier").on(t.identifier)],
+);
+
+// ── Projects ─────────────────────────────────────────────────────────────────
+
+/** Project roles, as in Jira team-managed projects. There is no instance-wide role. */
+export const projectRole = pgEnum("project_role", ["admin", "member", "viewer"]);
+
+export const projects = pgTable(
+  "projects",
+  {
+    id: id(),
+    name: varchar("name", { length: 100 }).notNull(),
+    /** Prefix of story keys, e.g. "SB" in SB-27. */
+    key: varchar("key", { length: 10 }).notNull(),
+    nextStoryNumber: integer("next_story_number").notNull().default(1),
+    createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    importedFromProjectId: text("imported_from_project_id"),
+    importedAt: at("imported_at"),
+    /** Token for the public read-only board view; NULL = link disabled. */
+    publicToken: text("public_token").unique(),
+    /** Public repository linked to the project; NULL = not linked. */
+    repoUrl: varchar("repo_url", { length: 255 }),
+    /** Soft delete — set when moved to Trash; NULL = active project. */
+    deletedAt: at("deleted_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ix_projects_imported_from").on(t.importedFromProjectId)],
+);
+
+export const projectMembers = pgTable(
+  "project_members",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: projectRole("role").notNull().default("member"),
     /** Hours per week this member can spend in a sprint. NULL = not set. */
-    weeklyCapacityHours: int("weekly_capacity_hours"),
-    joinedAt: timestamp("joined_at").notNull().defaultNow(),
+    weeklyCapacityHours: integer("weekly_capacity_hours"),
+    joinedAt: at("joined_at").notNull().defaultNow(),
   },
   (t) => [
-    primaryKey({
-      // MySQL introspection omits the `_pk` suffix for composite primary keys.
-      name: "project_members_project_id_user_id",
-      columns: [t.projectId, t.userId],
-    }),
+    primaryKey({ columns: [t.projectId, t.userId] }),
+    index("ix_project_members_user").on(t.userId),
   ],
 );
 
-export const boardColumns = mysqlTable("board_columns", {
-  id: id(),
-  projectId: varchar("project_id", { length: 36 })
-    .notNull()
-    .references(() => projects.id, { onDelete: "cascade" }),
-  name: varchar("name", { length: 100 }).notNull(),
-  position: int("position").notNull().default(0),
-  /** Advisory WIP limit (kanban) — NULL = no limit; visual warning only, doesn't block. */
-  wipLimit: int("wip_limit"),
-  /** Explicit "done" marker — exactly one column per project may be Done (see board-insights). */
-  isDone: boolean("is_done").notNull().default(false),
-});
+/** Invitation links. Only a hash of the token is stored. */
+export const projectInvites = pgTable(
+  "project_invites",
+  {
+    id: id(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    role: projectRole("role").notNull().default("member"),
+    createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    expiresAt: at("expires_at").notNull(),
+    revokedAt: at("revoked_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ix_project_invites_project").on(t.projectId)],
+);
 
-export const sprints = mysqlTable("sprints", {
-  id: id(),
-  projectId: varchar("project_id", { length: 36 })
-    .notNull()
-    .references(() => projects.id, { onDelete: "cascade" }),
-  name: varchar("name", { length: 100 }).notNull(),
-  goal: text("goal"),
-  startDate: varchar("start_date", { length: 10 }).notNull(),
-  endDate: varchar("end_date", { length: 10 }).notNull(),
-  status: mysqlEnum("status", ["planned", "active", "completed"]).notNull().default("planned"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const boardColumns = pgTable(
+  "board_columns",
+  {
+    id: id(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 100 }).notNull(),
+    position: integer("position").notNull().default(0),
+    /** Advisory limit of stories in progress — NULL = none; a warning, it does not block. */
+    wipLimit: integer("wip_limit"),
+    /** Explicit "done" marker — at most one column per project. */
+    isDone: boolean("is_done").notNull().default(false),
+  },
+  (t) => [
+    index("ix_board_columns_project").on(t.projectId),
+    uniqueIndex("uq_board_columns_done").on(t.projectId).where(sql`is_done`),
+  ],
+);
+
+export const sprintStatus = pgEnum("sprint_status", ["planned", "active", "completed"]);
+
+export const sprints = pgTable(
+  "sprints",
+  {
+    id: id(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 100 }).notNull(),
+    goal: text("goal"),
+    startDate: date("start_date", { mode: "string" }).notNull(),
+    endDate: date("end_date", { mode: "string" }).notNull(),
+    status: sprintStatus("status").notNull().default("planned"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("ix_sprints_project").on(t.projectId),
+    uniqueIndex("uq_sprints_one_active").on(t.projectId).where(sql`status = 'active'`),
+  ],
+);
+
+export const retroCategory = pgEnum("retro_category", ["good", "bad"]);
 
 /** Sprint retrospective items — written once a sprint is completed. */
-export const sprintRetroItems = mysqlTable("sprint_retro_items", {
-  id: id(),
-  sprintId: varchar("sprint_id", { length: 36 })
-    .notNull()
-    .references(() => sprints.id, { onDelete: "cascade" }),
-  authorId: varchar("author_id", { length: 36 })
-    .references(() => users.id, { onDelete: "set null" }),
-  authorName: varchar("author_name", { length: 201 }).notNull().default(""),
-  authorEmail: varchar("author_email", { length: 255 }).notNull().default(""),
-  category: mysqlEnum("category", ["good", "bad"]).notNull(),
-  body: varchar("body", { length: 1000 }).notNull(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const sprintRetroItems = pgTable(
+  "sprint_retro_items",
+  {
+    id: id(),
+    sprintId: text("sprint_id")
+      .notNull()
+      .references(() => sprints.id, { onDelete: "cascade" }),
+    authorId: text("author_id").references(() => users.id, { onDelete: "set null" }),
+    authorName: varchar("author_name", { length: 201 }).notNull().default(""),
+    authorEmail: varchar("author_email", { length: 255 }).notNull().default(""),
+    category: retroCategory("category").notNull(),
+    body: varchar("body", { length: 1000 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ix_retro_sprint").on(t.sprintId)],
+);
 
-export const stories = mysqlTable(
+// ── Peer QA between projects ─────────────────────────────────────────────────
+
+export const qaStatus = pgEnum("qa_status", ["pending", "active", "closed"]);
+
+/** One project invites another to test it; bugs land in the tested project's backlog. */
+export const qaSessions = pgTable(
+  "qa_sessions",
+  {
+    id: id(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** NULL until the invited project accepts. */
+    testerProjectId: text("tester_project_id").references(() => projects.id, {
+      onDelete: "set null",
+    }),
+    name: varchar("name", { length: 100 }).notNull(),
+    deadline: date("deadline", { mode: "string" }).notNull(),
+    status: qaStatus("status").notNull().default("pending"),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("ix_qa_sessions_project").on(t.projectId),
+    index("ix_qa_sessions_tester").on(t.testerProjectId),
+  ],
+);
+
+// ── Stories ──────────────────────────────────────────────────────────────────
+
+export const storyPriority = pgEnum("story_priority", ["low", "medium", "high"]);
+export const storyType = pgEnum("story_type", ["story", "bug"]);
+export const bugSeverity = pgEnum("bug_severity", ["low", "medium", "high"]);
+export const bugStatus = pgEnum("bug_status", ["open", "confirmed", "not_a_bug", "resolved"]);
+
+export const stories = pgTable(
   "stories",
   {
     id: id(),
-    projectId: varchar("project_id", { length: 36 })
+    projectId: text("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    columnId: varchar("column_id", { length: 36 }).references(() => boardColumns.id, {
-      onDelete: "set null",
-    }),
-    sprintId: varchar("sprint_id", { length: 36 }).references(() => sprints.id, {
-      onDelete: "set null",
-    }),
+    /** Sequential within the project; together with the project key: SB-27. */
+    number: integer("number").notNull(),
+    columnId: text("column_id").references(() => boardColumns.id, { onDelete: "set null" }),
+    sprintId: text("sprint_id").references(() => sprints.id, { onDelete: "set null" }),
     title: varchar("title", { length: 255 }).notNull(),
     description: text("description"),
-    position: int("position").notNull().default(0),
-    authorId: varchar("author_id", { length: 36 })
-      .references(() => users.id, { onDelete: "set null" }),
+    position: integer("position").notNull().default(0),
+    authorId: text("author_id").references(() => users.id, { onDelete: "set null" }),
     authorName: varchar("author_name", { length: 201 }).notNull().default(""),
     authorEmail: varchar("author_email", { length: 255 }).notNull().default(""),
-    assigneeId: varchar("assignee_id", { length: 36 }).references(() => users.id, {
-      onDelete: "set null",
-    }),
-    storyPoints: int("story_points"),
+    assigneeId: text("assignee_id").references(() => users.id, { onDelete: "set null" }),
     /** Expected duration in whole hours. NULL = not estimated. */
-    estimatedHours: int("estimated_hours"),
-    priority: mysqlEnum("priority", ["low", "medium", "high"]).notNull().default("medium"),
-    /** Due date in ISO format (yyyy-mm-dd), same as sprint dates. */
-    dueDate: varchar("due_date", { length: 10 }),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
+    estimatedHours: integer("estimated_hours"),
+    priority: storyPriority("priority").notNull().default("medium"),
+    dueDate: date("due_date", { mode: "string" }),
+    /** Set when the story enters the Done column, cleared when it leaves (sprint chart). */
+    completedAt: at("completed_at"),
+    type: storyType("type").notNull().default("story"),
+    severity: bugSeverity("severity"),
+    bugStatus: bugStatus("bug_status"),
+    qaSessionId: text("qa_session_id").references(() => qaSessions.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [
-    // Covers the most common query: filter by (project, column) + ORDER BY position (board/backlog/reorder).
+    // Covers the most common query: filter by (project, column) + ORDER BY position.
     index("ix_stories_project_column_position").on(t.projectId, t.columnId, t.position),
+    index("ix_stories_sprint").on(t.sprintId),
+    index("ix_stories_assignee").on(t.assigneeId),
+    uniqueIndex("uq_stories_project_number").on(t.projectId, t.number),
   ],
 );
 
 /** Story checklist items. */
-export const storyTasks = mysqlTable("story_tasks", {
-  id: id(),
-  storyId: varchar("story_id", { length: 36 })
-    .notNull()
-    .references(() => stories.id, { onDelete: "cascade" }),
-  title: varchar("title", { length: 255 }).notNull(),
-  done: boolean("done").notNull().default(false),
-  position: int("position").notNull().default(0),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const storyTasks = pgTable(
+  "story_tasks",
+  {
+    id: id(),
+    storyId: text("story_id")
+      .notNull()
+      .references(() => stories.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 255 }).notNull(),
+    done: boolean("done").notNull().default(false),
+    position: integer("position").notNull().default(0),
+    assigneeId: text("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ix_story_tasks_story").on(t.storyId)],
+);
 
-export const comments = mysqlTable("comments", {
-  id: id(),
-  storyId: varchar("story_id", { length: 36 })
-    .notNull()
-    .references(() => stories.id, { onDelete: "cascade" }),
-  authorId: varchar("author_id", { length: 36 })
-    .references(() => users.id, { onDelete: "set null" }),
-  authorName: varchar("author_name", { length: 201 }).notNull().default(""),
-  authorEmail: varchar("author_email", { length: 255 }).notNull().default(""),
-  body: text("body").notNull(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const labels = pgTable(
+  "labels",
+  {
+    id: id(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 40 }).notNull(),
+    color: varchar("color", { length: 16 }).notNull().default("violet"),
+  },
+  (t) => [uniqueIndex("uq_labels_project_name").on(t.projectId, t.name)],
+);
+
+export const storyLabels = pgTable(
+  "story_labels",
+  {
+    storyId: text("story_id")
+      .notNull()
+      .references(() => stories.id, { onDelete: "cascade" }),
+    labelId: text("label_id")
+      .notNull()
+      .references(() => labels.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.storyId, t.labelId] })],
+);
+
+export const comments = pgTable(
+  "comments",
+  {
+    id: id(),
+    storyId: text("story_id")
+      .notNull()
+      .references(() => stories.id, { onDelete: "cascade" }),
+    authorId: text("author_id").references(() => users.id, { onDelete: "set null" }),
+    authorName: varchar("author_name", { length: 201 }).notNull().default(""),
+    authorEmail: varchar("author_email", { length: 255 }).notNull().default(""),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ix_comments_story").on(t.storyId)],
+);
 
 export const PROJECT_EVENT_TYPES = [
   "story_created",
@@ -186,25 +367,24 @@ export const PROJECT_EVENT_TYPES = [
   "repo_linked",
 ] as const;
 
-/** Project activity log — feeds the calendar; history isn't deleted with the story (FK set null). */
-export const projectEvents = mysqlTable(
+export const projectEventType = pgEnum("project_event_type", PROJECT_EVENT_TYPES);
+
+/** Project activity log — feeds the calendar; history outlives the story (FK set null). */
+export const projectEvents = pgTable(
   "project_events",
   {
     id: id(),
-    projectId: varchar("project_id", { length: 36 })
+    projectId: text("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    actorId: varchar("actor_id", { length: 36 })
-      .references(() => users.id, { onDelete: "set null" }),
+    actorId: text("actor_id").references(() => users.id, { onDelete: "set null" }),
     actorName: varchar("actor_name", { length: 201 }).notNull().default(""),
     actorEmail: varchar("actor_email", { length: 255 }).notNull().default(""),
-    type: mysqlEnum("type", PROJECT_EVENT_TYPES).notNull(),
-    storyId: varchar("story_id", { length: 36 }).references(() => stories.id, {
-      onDelete: "set null",
-    }),
+    type: projectEventType("type").notNull(),
+    storyId: text("story_id").references(() => stories.id, { onDelete: "set null" }),
     /** Snapshot of context (story title, column, member name...) — survives source deletion. */
     detail: varchar("detail", { length: 500 }).notNull().default(""),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
+    createdAt: createdAt(),
   },
   (t) => [index("ix_project_events_project_created").on(t.projectId, t.createdAt)],
 );

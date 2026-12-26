@@ -56,7 +56,6 @@ export async function updateStoryFullAction(
         title: storySchema.shape.title,
         description: storySchema.shape.description,
         assigneeId: storyDetailsSchema.shape.assigneeId,
-        storyPoints: storyDetailsSchema.shape.storyPoints,
         estimatedHours: storyDetailsSchema.shape.estimatedHours,
         sprintId: storyDetailsSchema.shape.sprintId,
         columnId: storyDetailsSchema.shape.columnId,

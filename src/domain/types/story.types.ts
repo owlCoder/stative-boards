@@ -1,3 +1,5 @@
+import type { BugStatus, StoryType } from "./qa.types";
+
 export type StoryPriority = "low" | "medium" | "high";
 
 export interface StoryDto {
@@ -6,6 +8,8 @@ export interface StoryDto {
   columnId: string | null;
   sprintId: string | null;
   sprintName: string | null;
+  /** Project key and sequence number, e.g. "SB-27". */
+  key: string;
   title: string;
   description: string | null;
   position: number;
@@ -14,15 +18,20 @@ export interface StoryDto {
   authorEmail: string;
   assigneeId: string | null;
   assigneeName: string | null;
-  storyPoints: number | null;
   /** Expected duration in whole hours. NULL = not estimated. */
   estimatedHours: number | null;
   priority: StoryPriority;
+  type: StoryType;
+  /** Set on bugs only. */
+  severity: StoryPriority | null;
+  bugStatus: BugStatus | null;
   /** Due date in ISO format (yyyy-mm-dd). */
   dueDate: string | null;
   commentCount: number;
   taskCount: number;
   tasksDone: number;
+  /** ISO timestamp of the move into the Done column; NULL while unfinished. */
+  completedAt: string | null;
   createdAt: string;
 }
 

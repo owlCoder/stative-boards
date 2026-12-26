@@ -32,7 +32,7 @@ export const eventsService = {
   activityDays: (projectId: string, fromIso: string, toIso: string) =>
     eventsRepo.daysInRange(projectId, fromIso, toIso),
 
-  /** Retention (called by the external cron): deletes activity older than RETENTION_DAYS. */
+  /** Retention (run daily by instrumentation.ts): deletes activity older than RETENTION_DAYS. */
   async applyRetention(): Promise<number> {
     const cutoff = new Date(Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000);
     return eventsRepo.deleteOlderThan(cutoff);

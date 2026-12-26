@@ -36,6 +36,11 @@ export interface BoardRepo {
     description: string;
     position: number;
     authorId: string;
+    type?: "bug";
+    severity?: StoryPriority;
+    bugStatus?: "open";
+    qaSessionId?: string;
+    priority?: StoryPriority;
   }): Promise<void>;
   updateStory(
     id: string,
@@ -43,7 +48,6 @@ export interface BoardRepo {
       title: string;
       description: string;
       assigneeId: string | null;
-      storyPoints: number | null;
       estimatedHours: number | null;
       sprintId: string | null;
       columnId: string | null;

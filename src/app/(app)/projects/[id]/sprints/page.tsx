@@ -1,28 +1,27 @@
 import { boardService } from "@/application/board.service";
-import { sprintsService } from "@/application/sprints.service";
 import { projectsService } from "@/application/projects.service";
-import { requireProjectPageAccess } from "@/lib/team-access";
+import { sprintsService } from "@/application/sprints.service";
 import { SprintsView } from "@/features/board/SprintsView";
+import { requireProjectPageAccess } from "@/lib/project-access";
 
-export default async function ProjectSprintsPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function SprintsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { user, project, canManage } = await requireProjectPageAccess(id);
-  const sprintsPromise = sprintsService.listByProject(id);
-  const [sprints, columns, members, storiesBySprint] = await Promise.all([
-    sprintsPromise,
+  const { user, canEdit, canManage } = await requireProjectPageAccess(id);
+  const [sprints, columns, members] = await Promise.all([
+    sprintsService.listByProject(id),
     boardService.getColumns(id),
     projectsService.members(id),
-    sprintsPromise.then((s) => sprintsService.getStoriesBySprints(s.map((sprint) => sprint.id))),
   ]);
-
+  const storiesBySprint = await sprintsService.getStoriesBySprints(sprints.map((sprint) => sprint.id));
   return (
     <SprintsView
-      project={{ ...project, memberCount: members.length }}
+      projectId={id}
       sprints={sprints}
       storiesBySprint={storiesBySprint}
       columns={columns}
       members={members}
-      currentUser={user}
+      currentUserId={user.id}
+      canEdit={canEdit}
       canManage={canManage}
     />
   );

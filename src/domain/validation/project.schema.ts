@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PROJECT_ROLES } from "@/domain/services/project-roles";
 import { MAX_WEEKLY_CAPACITY_HOURS } from "@/domain/services/sprint-capacity";
 
 export const createProjectSchema = z.object({
@@ -9,6 +10,8 @@ export const createProjectSchema = z.object({
     .max(100, "Naziv projekta može imati najviše 100 znakova"),
 });
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
+
+export const projectRoleSchema = z.enum(PROJECT_ROLES);
 
 /** NULL clears the weekly capacity. */
 export const weeklyCapacitySchema = z

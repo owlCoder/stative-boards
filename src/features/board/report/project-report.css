@@ -11,7 +11,7 @@
     margin: 13mm 12mm 15mm;
   }
 
-  html, body, .oss-app {
+  html, body {
     background: white !important;
     color: #17212b !important;
     color-scheme: light !important;

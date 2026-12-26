@@ -1,37 +1,49 @@
+import { projectKeyFromName } from "@/domain/services/project-key";
+import type { ProjectRole } from "@/domain/services/project-roles";
 import type { ProjectDto, UserDto } from "@/domain/types";
+import type { MembershipOutcome } from "@/application/ports";
 import { projectsRepo } from "@/infrastructure/repositories/projects.repo";
 import { usersRepo } from "@/infrastructure/repositories/users.repo";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 
+function membershipResult(outcome: MembershipOutcome): ActionResult<void> {
+  if (outcome === "missing") return fail("Korisnik nije član projekta");
+  if (outcome === "last-admin") return fail("Projekat mora imati bar jednog administratora");
+  return ok(undefined);
+}
+
 export const projectsService = {
   listForUser: (userId: string) => projectsRepo.listForUser(userId),
-  listAll: () => projectsRepo.listAll(),
   listTrashForUser: (userId: string) => projectsRepo.listTrashForUser(userId),
+  findForMember: (projectId: string, userId: string, includeTrashed?: boolean) =>
+    projectsRepo.findForMember(projectId, userId, includeTrashed),
   members: (projectId: string) => projectsRepo.members(projectId),
   isMember: (projectId: string, userId: string) => projectsRepo.isMember(projectId, userId),
 
-  async getById(projectId: string): Promise<ActionResult<ProjectDto>> {
-    const project = await projectsRepo.findById(projectId);
-    if (!project) return fail("Projekat ne postoji");
-    return ok(project);
+  async create(userId: string, name: string): Promise<ActionResult<ProjectDto>> {
+    return ok(await projectsRepo.create(userId, name, projectKeyFromName(name)));
   },
 
-  /** Creates a new project with default board columns; owner becomes the first member. */
-  async create(ownerId: string, name: string): Promise<ActionResult<ProjectDto>> {
-    return ok(await projectsRepo.create(ownerId, name));
-  },
-
-  /** Adds an active account to the project; a repeated request is rejected, not duplicated. */
-  async addMember(projectId: string, userId: string): Promise<ActionResult<UserDto>> {
-    const user = await usersRepo.findById(userId);
-    if (!user || !user.isActive) return fail("Korisnik ne postoji");
-    const added = await projectsRepo.addMember(projectId, userId);
+  /**
+   * Adds an existing account by its exact email address. There is no user
+   * directory to browse: with open registration it would expose every account.
+   */
+  async addMemberByEmail(projectId: string, email: string, role: ProjectRole): Promise<ActionResult<UserDto>> {
+    const user = await usersRepo.findByEmail(email);
+    if (!user) return fail("Ne postoji nalog sa tom adresom. Pošaljite pozivni link.");
+    const added = await projectsRepo.addMember(projectId, user.id, role);
     if (!added) return fail("Korisnik je već član ovog projekta");
     return ok(user);
   },
 
-  /** Sadržaj člana (story-ji, komentari) se NE briše — samo članstvo. */
-  removeMember: (projectId: string, userId: string) => projectsRepo.removeMember(projectId, userId),
+  async setMemberRole(projectId: string, userId: string, role: ProjectRole): Promise<ActionResult<void>> {
+    return membershipResult(await projectsRepo.setMemberRole(projectId, userId, role));
+  },
+
+  /** The member's stories and comments stay; only the membership is removed. */
+  async removeMember(projectId: string, userId: string): Promise<ActionResult<void>> {
+    return membershipResult(await projectsRepo.removeMember(projectId, userId));
+  },
 
   /** Weekly hours this member can spend during a sprint. NULL clears the value. */
   async setMemberCapacity(
@@ -39,15 +51,12 @@ export const projectsService = {
     userId: string,
     weeklyCapacityHours: number | null,
   ): Promise<ActionResult<void>> {
-    const isMember = await projectsRepo.isMember(projectId, userId);
-    if (!isMember) return fail("Korisnik nije član projekta");
+    if (!(await projectsRepo.isMember(projectId, userId))) return fail("Korisnik nije član projekta");
     await projectsRepo.setMemberCapacity(projectId, userId, weeklyCapacityHours);
     return ok(undefined);
   },
 
-  async findByPublicToken(token: string): Promise<ProjectDto | null> {
-    return projectsRepo.findByPublicToken(token);
-  },
+  findByPublicToken: (token: string) => projectsRepo.findByPublicToken(token),
 
   /** A new token invalidates the previous public link. */
   async enablePublicLink(projectId: string): Promise<string> {
@@ -57,26 +66,18 @@ export const projectsService = {
   },
 
   disablePublicLink: (projectId: string) => projectsRepo.setPublicToken(projectId, null),
-
-  /** Public GitHub repo link — entered/edited by members themselves. */
   setRepoUrl: (projectId: string, url: string | null) => projectsRepo.setRepoUrl(projectId, url),
-
-  // ── Trash ────────────────────────────────────────────────────────────────
 
   async softDelete(projectId: string): Promise<ActionResult<void>> {
     await projectsRepo.softDelete(projectId);
     return ok(undefined);
   },
 
-  /** Only the owner restores, and only a project that is actually in Trash. */
-  async restore(projectId: string, ownerId: string): Promise<ActionResult<void>> {
-    const restored = await projectsRepo.restore(projectId, ownerId);
-    return restored ? ok(undefined) : fail("Projekat ne postoji u kanti za otpatke");
+  async restore(projectId: string): Promise<ActionResult<void>> {
+    return (await projectsRepo.restore(projectId)) ? ok(undefined) : fail("Projekat nije u korpi");
   },
 
-  /** Only the owner deletes permanently, and only from Trash. */
-  async permanentDelete(projectId: string, ownerId: string): Promise<ActionResult<void>> {
-    const deleted = await projectsRepo.permanentDelete(projectId, ownerId);
-    return deleted ? ok(undefined) : fail("Projekat ne postoji u kanti za otpatke");
+  async permanentDelete(projectId: string): Promise<ActionResult<void>> {
+    return (await projectsRepo.permanentDelete(projectId)) ? ok(undefined) : fail("Projekat nije u korpi");
   },
 };

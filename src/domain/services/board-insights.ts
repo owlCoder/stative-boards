@@ -17,23 +17,23 @@ export function doneColumnId(
 export interface StoryProgress {
   doneCount: number;
   totalCount: number;
-  donePoints: number;
-  totalPoints: number;
+  doneHours: number;
+  totalHours: number;
 }
 
 export function storyProgress(
-  stories: Pick<StoryDto, "columnId" | "storyPoints">[],
+  stories: Pick<StoryDto, "columnId" | "estimatedHours">[],
   doneId: string | null,
 ): StoryProgress {
   let doneCount = 0;
-  let donePoints = 0;
-  let totalPoints = 0;
+  let doneHours = 0;
+  let totalHours = 0;
   for (const story of stories) {
-    totalPoints += story.storyPoints ?? 0;
+    totalHours += story.estimatedHours ?? 0;
     if (doneId !== null && story.columnId === doneId) {
       doneCount++;
-      donePoints += story.storyPoints ?? 0;
+      doneHours += story.estimatedHours ?? 0;
     }
   }
-  return { doneCount, totalCount: stories.length, donePoints, totalPoints };
+  return { doneCount, totalCount: stories.length, doneHours, totalHours };
 }

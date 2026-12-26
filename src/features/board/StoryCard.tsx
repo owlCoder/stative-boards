@@ -1,107 +1,99 @@
 "use client";
 
-import { memo } from "react";
-import { useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import { Avatar, Badge, Surface } from "@tapizlabs/ui";
-import { isOverdue, type StoryDto } from "@/domain/types";
-import { fmt } from "@/i18n/config";
+import { Avatar, Mono, Priority, StateGlyph } from "@/components/ui/display";
+import { Icon } from "@/components/ui/icons";
+import type { StoryDto, StoryTaskDto } from "@/domain/types";
 import { useI18n } from "@/i18n/I18nProvider";
-import { formatIsoDate, todayIso } from "@/lib/date";
 
 interface StoryCardProps {
   story: StoryDto;
-  onOpen: (story: StoryDto) => void;
-  dragDisabled?: boolean;
+  fraction: number;
+  /** Checklist of the story; shown on cards that are in progress. */
+  steps?: StoryTaskDto[];
+  /** One-line form used in the Done column. */
+  compact?: boolean;
 }
 
-export function StoryCardContent({ story }: { story: StoryDto }) {
+export function BugMark() {
   const { dict } = useI18n();
-  const overdue = isOverdue(story.dueDate, todayIso());
   return (
-    <Surface
-      variant="raised"
-      padding="sm"
-      className="space-y-3 transition-colors hover:bg-(--tapiz-bg-surface)"
-    >
-      <div className="space-y-1.5">
-        <p className="text-sm font-semibold leading-snug text-(--tapiz-text-primary)">{story.title}</p>
-        {story.description ? (
-          <p className="line-clamp-2 text-xs leading-5 text-(--tapiz-text-muted)">
-            {story.description}
-          </p>
-        ) : null}
-      </div>
-      {story.sprintName && (
-        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-(--tapiz-accent)">
-          {story.sprintName}
-        </p>
-      )}
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex flex-wrap items-center gap-1.5">
-          {story.priority !== "medium" && (
-            <Badge variant={story.priority === "high" ? "danger" : "muted"}>
-              {story.priority === "high" ? dict.board.priorityHigh : dict.board.priorityLow}
-            </Badge>
-          )}
-          {story.dueDate !== null && (
-            <Badge variant={overdue ? "danger" : "warning"}>
-              {overdue ? `⚠ ${formatIsoDate(story.dueDate)}` : formatIsoDate(story.dueDate)}
-            </Badge>
-          )}
-          {story.taskCount > 0 && (
-            <Badge variant={story.tasksDone === story.taskCount ? "success" : "muted"}>
-              ✓ {story.tasksDone}/{story.taskCount}
-            </Badge>
-          )}
-          {story.commentCount > 0 && (
-            <Badge variant="muted">
-              {story.commentCount} {dict.board.colComments.toLowerCase()}
-            </Badge>
-          )}
-          {story.storyPoints !== null && <Badge variant="info">{story.storyPoints} SP</Badge>}
-          {story.estimatedHours !== null && (
-            <Badge variant="muted">{fmt(dict.board.hoursBadge, { hours: story.estimatedHours })}</Badge>
-          )}
-        </span>
-        <span
-          className="shrink-0"
-          title={
-            story.assigneeName
-              ? fmt(dict.board.assignedTo, { name: story.assigneeName })
-              : fmt(dict.board.authorTooltip, { name: story.authorName })
-          }
-        >
-          <Avatar name={story.assigneeName ?? story.authorName} size="xs" />
-        </span>
-      </div>
-    </Surface>
+    <span className="flex items-center gap-1 rounded-md bg-orabg px-1.5 py-0.5 text-[11px] font-semibold text-ora">
+      <Icon name="bug" size={11} />
+      {dict.testing.bug}
+    </span>
   );
 }
 
-export const StoryCard = memo(function StoryCard({
-  story,
-  onOpen,
-  dragDisabled = false,
-}: StoryCardProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: story.id,
-    data: { type: "story", columnId: story.columnId },
-    disabled: dragDisabled,
-  });
-
+function Steps({ steps }: { steps: StoryTaskDto[] }) {
+  // The last finished step for context, then what comes next.
+  const open = steps.filter((step) => !step.done).slice(0, 2);
+  const shown = [...steps.filter((step) => step.done).slice(-1), ...open];
   return (
-    <div
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={
-        isDragging ? "opacity-40" : dragDisabled ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
-      }
-      {...attributes}
-      {...listeners}
-      onClick={() => onOpen(story)}
-    >
-      <StoryCardContent story={story} />
-    </div>
+    <ul className="flex flex-col gap-1.5 rounded-lg bg-sunk px-2.5 py-2">
+      {shown.map((step) => (
+        <li key={step.id} className={`flex items-center gap-2 text-[12.5px] ${step.done ? "text-mute" : ""}`}>
+          <StateGlyph fraction={step.done ? 1 : 0} size={13} />
+          <span className="truncate">{step.title}</span>
+        </li>
+      ))}
+    </ul>
   );
-});
+}
+
+export function StoryCard({ story, fraction, steps, compact }: StoryCardProps) {
+  const { dict } = useI18n();
+  const priority = <Priority level={story.priority} label={`${dict.story.priority}: ${dict.story[story.priority]}`} />;
+
+  if (compact) {
+    return (
+      <div className="flex gap-2.5 rounded-xl border border-line px-3 py-2.5">
+        <StateGlyph fraction={fraction} />
+        <div className="min-w-0">
+          <p className="text-[13px] leading-snug text-mute">{story.title}</p>
+          <Mono className="mt-1 block">{story.key}{story.assigneeName ? ` · ${story.assigneeName}` : ""}</Mono>
+        </div>
+      </div>
+    );
+  }
+
+  const detailed = steps && steps.length > 0;
+  return (
+    <article className={`flex flex-col gap-2.5 rounded-xl border bg-surf p-3 shadow-card ${detailed ? "border-progress" : "border-line"}`}>
+      <div className="flex items-center gap-2">
+        {fraction > 0 && <StateGlyph fraction={fraction} />}
+        <Mono>{story.key}</Mono>
+        {story.type === "bug" && <BugMark />}
+        <span className="ml-auto">{priority}</span>
+      </div>
+      <h3 className={`leading-snug font-medium ${detailed ? "text-[15px]" : "text-[13.5px]"}`}>{story.title}</h3>
+      {detailed && (
+        <>
+          <div className="flex gap-0.5">
+            {steps.map((step, index) => (
+              <span key={step.id} className={`h-1 flex-1 rounded-full ${index < story.tasksDone ? "bg-progress" : "bg-line"}`} />
+            ))}
+          </div>
+          <Steps steps={steps} />
+        </>
+      )}
+      <div className="flex items-center gap-3 text-mute">
+        {story.commentCount > 0 && (
+          <span className="flex items-center gap-1">
+            <Icon name="chat" size={13} />
+            <Mono>{story.commentCount}</Mono>
+          </span>
+        )}
+        {story.taskCount > 0 && (
+          <span className="flex items-center gap-1">
+            <Icon name="check" size={13} />
+            <Mono>{story.tasksDone}/{story.taskCount}</Mono>
+          </span>
+        )}
+        <span className="ml-auto flex items-center gap-2">
+          {story.estimatedHours !== null && <Mono>{story.estimatedHours} h</Mono>}
+          {story.assigneeName && <Avatar name={story.assigneeName} size={22} />}
+        </span>
+      </div>
+    </article>
+  );
+}

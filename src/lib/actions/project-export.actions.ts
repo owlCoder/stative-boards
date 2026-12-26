@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { projectExportService } from "@/application/project-export.service";
-import { requireProjectManager } from "@/lib/guards";
+import { requireProjectAdmin } from "@/lib/guards";
 import { ok, type ActionResult } from "@/lib/action-result";
 import { runAction } from "./helpers";
 import type { ProjectExportData } from "@/domain/types";
@@ -14,7 +14,7 @@ export async function getProjectExportDataAction(
 ): Promise<ActionResult<ProjectExportData>> {
   return runAction(async () => {
     const id = projectIdSchema.parse(projectId);
-    const { project } = await requireProjectManager(id);
+    const { project } = await requireProjectAdmin(id);
     return ok(await projectExportService.load(project));
   });
 }

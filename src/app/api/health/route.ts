@@ -4,22 +4,16 @@ import { db } from "@/infrastructure/db/client";
 
 export const dynamic = "force-dynamic";
 
-/** Health endpoint — koristi ga i eksterni monitoring (Tapiz LMS status sistem). */
+/** For container health checks and monitoring. */
 export async function GET() {
-  let dbStatus: "ok" | "down" = "ok";
+  let database: "ok" | "down" = "ok";
   try {
     await db.execute(sql`select 1`);
   } catch {
-    dbStatus = "down";
+    database = "down";
   }
-  const healthy = dbStatus === "ok";
   return NextResponse.json(
-    {
-      service: "tapiz-boards",
-      status: healthy ? "operational" : "degraded",
-      db: dbStatus,
-      timestamp: new Date().toISOString(),
-    },
-    { status: healthy ? 200 : 503 },
+    { service: "stative-boards", status: database === "ok" ? "operational" : "degraded", database },
+    { status: database === "ok" ? 200 : 503 },
   );
 }

@@ -7,16 +7,9 @@ export const storySchema = z.object({
 });
 export type StoryInput = z.infer<typeof storySchema>;
 
-/** Detalji story-ja iz Jira-style modala: dodela, poeni, sprint, kolona, prioritet, rok. */
+/** Detalji story-ja iz Jira-style modala: dodela, procena, sprint, kolona, prioritet, rok. */
 export const storyDetailsSchema = z.object({
   assigneeId: z.string().min(1).nullable().default(null),
-  storyPoints: z
-    .number()
-    .int("Story points moraju biti ceo broj")
-    .min(0, "Story points ne mogu biti negativni")
-    .max(100, "Story points su preveliki")
-    .nullable()
-    .default(null),
   estimatedHours: z
     .number()
     .int("Procena mora biti ceo broj sati")

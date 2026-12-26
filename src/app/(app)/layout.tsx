@@ -1,19 +1,13 @@
+import { projectsService } from "@/application/projects.service";
+import { AppShell } from "@/features/shell/AppShell";
 import { requirePageSession } from "@/lib/guards";
-import { AppShellLayout } from "@/components/layout/AppShellLayout";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { profile } = await requirePageSession();
+  const { user } = await requirePageSession();
+  const projects = await projectsService.listForUser(user.id);
   return (
-    <AppShellLayout
-      user={{
-        name: `${profile.firstName} ${profile.lastName}`,
-        firstName: profile.firstName,
-        lastName: profile.lastName,
-        role: profile.role,
-        email: profile.email,
-      }}
-    >
+    <AppShell userName={user.name} projects={projects}>
       {children}
-    </AppShellLayout>
+    </AppShell>
   );
 }

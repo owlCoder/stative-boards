@@ -1,10 +1,11 @@
-import { and, asc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/infrastructure/db/client";
-import { projects, stories } from "@/infrastructure/db/schema";
+import { boardColumns, projects, stories } from "@/infrastructure/db/schema";
+import { doneColumnId } from "@/domain/services/board-insights";
 import type { StoryOrderScope } from "@/application/ports";
 
 /** Drizzle transaction handle (same API as `db`, scoped to the transaction). */
-export type MySqlTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
  * Row lock on the project — serializes every ordering/sprint-state write of one
@@ -12,8 +13,36 @@ export type MySqlTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * users dragging cards on the same board can't interleave their renumbering.
  * Always taken first in those transactions, which keeps lock order consistent.
  */
-export async function lockProject(tx: MySqlTx, projectId: string): Promise<void> {
+export async function lockProject(tx: Tx, projectId: string): Promise<void> {
   await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for("update");
+}
+
+/**
+ * Keeps `completedAt` in step with the Done column. Call it in every
+ * transaction that moves stories or changes which column means "done".
+ */
+export async function syncCompletedAt(tx: Tx, projectId: string): Promise<void> {
+  const columns = await tx
+    .select({ id: boardColumns.id, position: boardColumns.position, isDone: boardColumns.isDone })
+    .from(boardColumns)
+    .where(eq(boardColumns.projectId, projectId));
+  const done = doneColumnId(columns);
+  if (done !== null) {
+    await tx
+      .update(stories)
+      .set({ completedAt: new Date() })
+      .where(and(eq(stories.projectId, projectId), eq(stories.columnId, done), isNull(stories.completedAt)));
+  }
+  await tx
+    .update(stories)
+    .set({ completedAt: null })
+    .where(
+      and(
+        eq(stories.projectId, projectId),
+        isNotNull(stories.completedAt),
+        done === null ? undefined : or(isNull(stories.columnId), ne(stories.columnId, done)),
+      ),
+    );
 }
 
 /** Deterministic story order used by every list query (position, then age, then id). */
@@ -94,10 +123,11 @@ export async function moveStory(input: {
       .update(stories)
       .set({
         position: sql`case ${stories.id} ${sql.join(
-          changed.map(({ id, position }) => sql`when ${id} then ${position}`),
+          changed.map(({ id, position }) => sql`when ${id} then ${position}::int`),
           sql` `,
         )} end`,
       })
       .where(inArray(stories.id, changed.map(({ id }) => id)));
+    await syncCompletedAt(tx, projectId);
   });
 }

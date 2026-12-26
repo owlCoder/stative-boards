@@ -1,16 +1,12 @@
 import type { Locale } from "../config";
+import { mapStrings, toCyrillic } from "../cyrillic";
 import { sr, type Dict } from "./sr";
-import { srCyrl } from "./sr-Cyrl";
 import { en } from "./en";
-import { fr } from "./fr";
-import { hu } from "./hu";
 
 export type { Dict };
 
 export const DICTIONARIES: Record<Locale, Dict> = {
   sr,
-  "sr-Cyrl": srCyrl,
+  "sr-Cyrl": mapStrings(sr, toCyrillic),
   en,
-  fr,
-  hu,
 };

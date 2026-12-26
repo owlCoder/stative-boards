@@ -1,5 +1,4 @@
 import type { ProjectImportData } from "@/domain/validation/project-import.schema";
-import { getProjectImportIdentities } from "@/domain/validation/project-import.schema";
 import {
   findExistingProjectImport,
   insertImportedProject,
@@ -8,20 +7,16 @@ import {
 } from "@/infrastructure/repositories/project-import.repo";
 
 export const projectImportService = {
-  findExistingImport(sourceProjectId: string): Promise<ExistingProjectImport | null> {
-    return findExistingProjectImport(sourceProjectId);
+  /** Only imports into projects this user belongs to are reported. */
+  findExistingImport(sourceProjectId: string, userId: string): Promise<ExistingProjectImport | null> {
+    return findExistingProjectImport(sourceProjectId, userId);
   },
 
   import(
     data: ProjectImportData,
-    ownerId: string,
-    sourceUserMappings: Record<string, string>,
+    importer: { id: string; email: string },
     confirmDuplicate: boolean,
   ): Promise<ProjectImportResult> {
-    const identityIds = new Set(getProjectImportIdentities(data).map((identity) => identity.sourceId));
-    if (Object.keys(sourceUserMappings).some((sourceId) => !identityIds.has(sourceId))) {
-      throw new Error("Mapiranje sadrži identitet koji ne postoji u datoteci.");
-    }
-    return insertImportedProject(data, ownerId, sourceUserMappings, confirmDuplicate);
+    return insertImportedProject(data, importer, confirmDuplicate);
   },
 };

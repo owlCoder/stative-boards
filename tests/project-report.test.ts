@@ -7,33 +7,31 @@ function sampleStory(
   id: string,
   sprintId: string | null,
   columnId: string | null,
-  points: number | null,
   hours: number | null,
 ): ProjectExportStory {
   return {
-    id, projectId: "project", sprintId, sprintName: null, columnId, columnName: null,
+    id, projectId: "project", number: 1, sprintId, sprintName: null, columnId, columnName: null,
     title: id, description: null, position: 0,
     authorId: null, authorName: "Author", authorEmail: "author@example.test",
     assigneeId: null, assigneeName: null, assigneeEmail: null,
-    storyPoints: points, estimatedHours: hours, priority: "medium", dueDate: null,
+    estimatedHours: hours, priority: "medium", type: "story", severity: null, bugStatus: null, dueDate: null, completedAt: null,
     createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
   };
 }
 
 function fixture(): ProjectExportData {
   return {
-    formatVersion: 1,
+    formatVersion: 2,
     exportedAt: "2026-11-16T10:00:00.000Z",
     project: {
-      id: "project", name: "Demo", ownerId: "owner",
-      ownerName: "Owner", ownerEmail: "owner@example.test",
+      id: "project", name: "Demo", key: "DEM",
       githubRepo: null, createdAt: "2026-01-01T00:00:00.000Z",
     },
     members: [
       {
         userId: "owner", firstName: "Test", lastName: "Owner",
         email: "owner@example.test", weeklyCapacityHours: 20,
-        joinedAt: "2026-01-01T00:00:00.000Z", isOwner: true,
+        joinedAt: "2026-01-01T00:00:00.000Z", role: "admin",
       },
     ],
     columns: [
@@ -45,20 +43,20 @@ function fixture(): ProjectExportData {
         id: "later", projectId: "project", name: "Second sprint",
         goal: "Ship", startDate: "2026-02-01", endDate: "2026-02-14",
         status: "active", createdAt: "2026-02-01T00:00:00.000Z",
-        storyCount: 99, totalPoints: 999,
+        storyCount: 99, totalHours: 999,
       },
       {
         id: "earlier", projectId: "project", name: "First sprint",
         goal: null, startDate: "2026-01-01", endDate: "2026-01-14",
         status: "completed", createdAt: "2026-01-01T00:00:00.000Z",
-        storyCount: 99, totalPoints: 999,
+        storyCount: 99, totalHours: 999,
       },
     ],
     stories: [
-      sampleStory("done-in-first", "earlier", "done", 3, 5),
-      sampleStory("todo-in-first", "earlier", "todo", 2, 8),
-      sampleStory("done-in-second", "later", "done", 1, 2),
-      sampleStory("backlog", null, null, null, null),
+      sampleStory("done-in-first", "earlier", "done", 5),
+      sampleStory("todo-in-first", "earlier", "todo", 8),
+      sampleStory("done-in-second", "later", "done", 2),
+      sampleStory("backlog", null, null, null),
     ],
     tasks: [
       { id: "task-a", storyId: "done-in-first", title: "A", done: true, position: 0, createdAt: "2026-01-01T00:00:00.000Z" },
@@ -89,11 +87,11 @@ test("report uses live stories, not stale sprint count snapshots", () => {
   const report = buildProjectReport(fixture());
   assert.equal(report.groups[0].totals.stories, 2);
   assert.equal(report.groups[0].totals.done, 1);
-  assert.equal(report.groups[0].totals.storyPoints, 5);
-  assert.equal(report.groups[0].totals.donePoints, 3);
+  assert.equal(report.groups[0].totals.estimatedHours, 13);
+  assert.equal(report.groups[0].totals.doneHours, 5);
   assert.equal(report.totals.done, 2);
-  assert.equal(report.totals.storyPoints, 6);
-  assert.equal(report.totals.donePoints, 4);
+  assert.equal(report.totals.estimatedHours, 15);
+  assert.equal(report.totals.doneHours, 7);
   assert.equal(report.totals.estimatedHours, 15);
   assert.equal(report.totals.checklistItems, 2);
   assert.equal(report.totals.checklistDone, 1);

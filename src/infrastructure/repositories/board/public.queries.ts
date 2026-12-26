@@ -25,9 +25,9 @@ export async function getPublicStoryDetails(storyIds: string[]): Promise<Record<
     db.select({
       id: comments.id,
       storyId: comments.storyId,
-      authorName: sql<string>`coalesce(concat(${users.firstName}, ' ', ${users.lastName}), nullif(${comments.authorName}, ''), '')`,
+      authorName: sql<string>`coalesce(${users.firstName} || ' ' || ${users.lastName}, nullif(${comments.authorName}, ''), '')`,
       body: comments.body,
-      createdAt: sql<string>`date_format(${comments.createdAt}, '%d.%m.%Y. %H:%i')`,
+      createdAt: sql<string>`to_char(${comments.createdAt}, 'DD.MM.YYYY. HH24:MI')`,
     }).from(comments)
       .leftJoin(users, eq(users.id, comments.authorId))
       .where(inArray(comments.storyId, storyIds))

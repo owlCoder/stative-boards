@@ -2,188 +2,144 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { DndContext, DragOverlay, closestCenter } from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import {
-  Clipboard,
-  EmptyState,
-  Button,
-  Hash,
-  InfoBanner,
-  Layers,
-  Plus,
-  Surface,
-  UserCheck,
-  useToast,
-} from "@tapizlabs/ui";
-import type { ReactNode } from "react";
-import type { BoardColumnDto, ProjectDto, ProjectMemberDto, SprintDto, StoryDto } from "@/domain/types";
-import type { SessionUser } from "@/lib/guards";
-import { moveStoryAction } from "@/lib/actions/board.actions";
+import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
+import { arrayMove, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { Button, EmptyState } from "@/components/ui/controls";
+import { Icon } from "@/components/ui/icons";
+import { Avatar, Mono, Priority, StateGlyph, Tag } from "@/components/ui/display";
+import { useToast } from "@/components/ui/overlay";
+import { Select } from "@/components/ui/select";
+import { useAction } from "@/components/ui/use-action";
+import { storyFraction } from "@/domain/services/story-state";
+import type { StoryDto } from "@/domain/types";
+import { fmt } from "@/i18n/config";
+import { translateError } from "@/i18n/errors";
 import { useI18n } from "@/i18n/I18nProvider";
-import { ProjectPageHeader } from "./ProjectPageHeader";
-import { StoryDetailPanel } from "./story/StoryDetailPanel";
-import { StoryCreateForm } from "./StoryCreateForm";
-import { BacklogStoryRow } from "./BacklogStoryRow";
-import { useBacklogDragDrop } from "./useBacklogDragDrop";
+import { moveStoryAction, updateStoryFullAction } from "@/lib/actions/board.actions";
+import { NewStoryDialog } from "./NewStoryDialog";
+import { SortableStory } from "./SortableStory";
+import { BugMark } from "./StoryCard";
+import { TaskPanel, type BoardContext } from "./TaskPanel";
+import { useDragSensors } from "./useDragSensors";
+import { useSelectedStory } from "./useSelectedStory";
 
-interface BacklogViewProps {
-  project: ProjectDto;
-  stories: StoryDto[];
-  columns: BoardColumnDto[];
-  members: ProjectMemberDto[];
-  sprints: SprintDto[];
-  currentUser: SessionUser;
-  canManage: boolean;
-}
-
-export function BacklogView({
-  project,
-  stories: initialStories,
-  columns,
-  members,
-  sprints,
-  currentUser,
-  canManage,
-}: BacklogViewProps) {
+export function BacklogView({ stories: serverStories, ...context }: BoardContext & { stories: StoryDto[] }) {
+  const { projectId, columns, sprints, canEdit } = context;
   const router = useRouter();
-  const { showToast } = useToast();
-  const { dict } = useI18n();
-  const t = dict.board;
-  const activeSprint = sprints.find((sprint) => sprint.status === "active") ?? null;
-  const [openStory, setOpenStory] = useState<StoryDto | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
+  const showToast = useToast();
+  const { dict, locale } = useI18n();
+  const t = dict.backlog;
+  const sensors = useDragSensors();
+  const { run, pending } = useAction();
+  const [creating, setCreating] = useState(false);
 
-  // Optimistički rang backlog-a; uskladi kad server pošalje nove podatke (React šablon).
-  const [stories, setStories] = useState(initialStories);
-  const [prevInitial, setPrevInitial] = useState(initialStories);
-  if (initialStories !== prevInitial) {
-    setPrevInitial(initialStories);
-    setStories(initialStories);
+  const [stories, setStories] = useState(serverStories);
+  const [seen, setSeen] = useState(serverStories);
+  if (seen !== serverStories) {
+    setSeen(serverStories);
+    setStories(serverStories);
   }
 
-  const dragDisabled = activeSprint === null;
-  const { sensors, activeStory, handleDragStart, handleDragEnd } = useBacklogDragDrop({
-    projectId: project.id,
-    stories,
-    setStories,
-    dragDisabled,
-  });
+  // Work finished in an earlier sprint is history, not backlog.
+  const completed = new Set(sprints.filter((sprint) => sprint.status === "completed").map((sprint) => sprint.id));
+  const visible = stories.filter((story) => !(story.completedAt && story.sprintId && completed.has(story.sprintId)));
+  const targets = sprints.filter((sprint) => sprint.status !== "completed");
+  const { selected, open, close } = useSelectedStory(stories);
 
-  const assignedStories = stories.filter((s) => s.assigneeName).length;
-  const totalPoints = stories.reduce((sum, s) => sum + (s.storyPoints ?? 0), 0);
-
-  const moveToColumn = async (story: StoryDto, columnId: string) => {
-    if (!columnId) return;
-    const result = await moveStoryAction(project.id, { storyId: story.id, toColumnId: columnId, toIndex: 0 });
-    showToast(result.ok ? t.movedToBoard : result.error, result.ok);
+  const onDragEnd = async ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    // Positions are counted in the whole list, including the rows hidden here.
+    const from = stories.findIndex((story) => story.id === active.id);
+    const to = stories.findIndex((story) => story.id === over.id);
+    if (from === -1 || to === -1) return;
+    const previous = stories;
+    setStories(arrayMove(stories, from, to));
+    const result = await moveStoryAction(projectId, { storyId: String(active.id), toColumnId: null, toIndex: to }).catch(() => null);
+    if (!result?.ok) {
+      setStories(previous);
+      showToast(result ? translateError(result.error, locale) : dict.common.networkError, false);
+    }
     router.refresh();
   };
 
-  const stats: { label: string; value: ReactNode; icon: ReactNode }[] = [
-    { label: t.tabBacklog, value: stories.length, icon: <Clipboard size={15} /> },
-    { label: t.columns, value: columns.length, icon: <Layers size={15} /> },
-    { label: t.colAssignee, value: assignedStories, icon: <UserCheck size={15} /> },
-    { label: t.colPoints, value: `${totalPoints} SP`, icon: <Hash size={15} /> },
-  ];
+  const assignSprint = (story: StoryDto, sprintId: string) => {
+    const active = targets.find((sprint) => sprint.id === sprintId)?.status === "active";
+    void run(
+      () =>
+        updateStoryFullAction(projectId, story.id, {
+          title: story.title,
+          description: story.description ?? "",
+          assigneeId: story.assigneeId,
+          estimatedHours: story.estimatedHours,
+          priority: story.priority,
+          dueDate: story.dueDate,
+          sprintId: sprintId || null,
+          columnId: active ? (columns[0]?.id ?? null) : null,
+        }),
+      dict.common.saved,
+    );
+  };
 
   return (
-    <div className="space-y-5">
-      <ProjectPageHeader
-        project={project}
-        showProjectMeta={false}
-        banner={
-          activeSprint === null ? (
-            <InfoBanner text={t.backlogNeedsActiveSprint} variant="warn" />
-          ) : (
-            <InfoBanner text={t.backlogInfoBanner} />
-          )
-        }
-      />
-      <StoryCreateForm
-        isOpen={createOpen}
-        projectId={project.id}
-        columns={columns}
-        sprints={sprints}
-        defaultColumnId={null}
-        onClose={() => setCreateOpen(false)}
-      />
-
-      <Surface
-        variant="raised"
-        padding="sm"
-        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-x-4"
-      >
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:flex sm:flex-wrap sm:items-center">
-          {stats.map((stat) => (
-            <span key={stat.label} className="flex items-center gap-2">
-              <span className="text-(--tapiz-accent)">{stat.icon}</span>
-              <span className="font-display text-sm font-bold leading-none text-(--tapiz-text-primary)">
-                {stat.value}
-              </span>
-              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-(--tapiz-text-secondary)">
-                {stat.label}
-              </span>
-            </span>
-          ))}
+    <div className="px-4 py-2 sm:px-5">
+      {visible.length > 0 && (
+        <div className="mb-3 flex min-h-9 flex-wrap items-center gap-3">
+          <p className="flex items-center gap-2 text-[13px] text-mute">
+            <Icon name="list" />
+            {fmt(dict.sprints.summary, { stories: visible.length, hours: visible.reduce((sum, story) => sum + (story.estimatedHours ?? 0), 0) })}
+          </p>
+          {canEdit && (
+            <Button variant="primary" icon="plus" className="ml-auto" onClick={() => setCreating(true)}>{dict.board.newStory}</Button>
+          )}
         </div>
-        <Button
-          icon={<Plus size={16} />}
-          onClick={() => setCreateOpen(true)}
-          className="h-10 w-full justify-center sm:ml-auto sm:h-9 sm:w-auto"
-        >
-          {t.newStory}
-        </Button>
-      </Surface>
-
-      {stories.length === 0 ? (
-        <Surface variant="raised" padding="md" className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-          <EmptyState title={t.backlogEmptyTitle} message={t.backlogEmptyMessage} />
-        </Surface>
+      )}
+      {visible.length === 0 ? (
+        <EmptyState icon="list" title={t.emptyTitle} message={t.emptyMessage}>
+          {canEdit && <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>{dict.board.newStory}</Button>}
+        </EmptyState>
       ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragStart={handleDragStart}
-          onDragEnd={(e) => void handleDragEnd(e)}
-        >
-          <SortableContext items={stories.map((s) => s.id)} strategy={verticalListSortingStrategy}>
-            <ul className="overflow-hidden rounded-2xl border border-(--tapiz-border-subtle) bg-(--tapiz-bg-surface-raised) animate-in fade-in slide-in-from-bottom-2 duration-300">
-              {stories.map((story) => (
-                <BacklogStoryRow
-                  key={story.id}
-                  story={story}
-                  columns={columns}
-                  readOnly={activeSprint === null}
-                  dragDisabled={dragDisabled}
-                  onOpen={setOpenStory}
-                  onMove={(s, col) => void moveToColumn(s, col)}
-                />
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(event) => void onDragEnd(event)}>
+          <SortableContext items={visible.map((story) => story.id)} strategy={verticalListSortingStrategy}>
+            <ul className="flex flex-col gap-1.5">
+              {visible.map((story) => (
+                <li key={story.id} className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <SortableStory id={story.id} disabled={!canEdit} label={`${story.key} ${story.title}`} onOpen={() => open(story.id)}>
+                      <div className="flex items-center gap-3 rounded-xl border border-line bg-surf px-3 py-2.5 hover:border-mute">
+                        <StateGlyph fraction={storyFraction(story, columns)} />
+                        <Mono className="hidden w-16 sm:inline">{story.key}</Mono>
+                        <span className="min-w-0 flex-1 truncate text-sm">{story.title}</span>
+                        {story.type === "bug" && <BugMark />}
+                        {story.sprintName && <Tag tone="violet">{story.sprintName}</Tag>}
+                        {story.estimatedHours !== null && <Mono>{story.estimatedHours} h</Mono>}
+                        <Priority level={story.priority} label={`${dict.story.priority}: ${dict.story[story.priority]}`} />
+                        {story.assigneeName ? <Avatar name={story.assigneeName} size={22} /> : <span className="size-[22px]" />}
+                      </div>
+                    </SortableStory>
+                  </div>
+                  {canEdit && targets.length > 0 && (
+                    <span className="hidden md:block">
+                      <Select
+                        label={`${t.addToSprint}: ${story.key}`}
+                        value={targets.some((sprint) => sprint.id === story.sprintId) ? story.sprintId! : ""}
+                        disabled={pending}
+                        onChange={(sprintId) => assignSprint(story, sprintId)}
+                        className="w-44"
+                        options={[
+                          { value: "", label: dict.story.noSprint, icon: <Icon name="list" size={15} className="text-mute" /> },
+                          ...targets.map((sprint) => ({ value: sprint.id, label: sprint.name, icon: <Icon name="sprint" size={15} className="text-mute" /> })),
+                        ]}
+                      />
+                    </span>
+                  )}
+                </li>
               ))}
             </ul>
           </SortableContext>
-          <DragOverlay>
-            {activeStory && (
-              <Surface variant="raised" padding="sm" className="rotate-1">
-                <span className="text-sm font-semibold text-(--tapiz-text-primary)">
-                  {activeStory.title}
-                </span>
-              </Surface>
-            )}
-          </DragOverlay>
         </DndContext>
       )}
-
-      <StoryDetailPanel
-        projectId={project.id}
-        story={openStory}
-        currentUser={currentUser}
-        columns={columns}
-        members={members}
-        sprints={sprints}
-        canModerate={canManage}
-        onClose={() => setOpenStory(null)}
-      />
+      <NewStoryDialog projectId={projectId} open={creating} columnId={null} title={dict.board.newStory} onClose={() => setCreating(false)} />
+      <TaskPanel {...context} story={selected} onClose={close} />
     </div>
   );
 }

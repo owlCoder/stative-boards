@@ -3,7 +3,7 @@ import type {
   StoryDetailsInput,
   StoryInput,
 } from "@/domain/validation/story.schema";
-import type { StoryDto } from "@/domain/types";
+import type { StoryDto, StoryTaskDto } from "@/domain/types";
 import { boardRepo } from "@/infrastructure/repositories/board.repo";
 import { getPublicStoryDetails } from "@/infrastructure/repositories/board/public.queries";
 import { sprintsRepo } from "@/infrastructure/repositories/sprints.repo";
@@ -37,6 +37,14 @@ export const boardService = {
   },
   getColumns: (projectId: string) => boardRepo.columns(projectId),
   getComments: (storyId: string) => boardRepo.comments(storyId),
+  /** Checklist items grouped by story, in one query. */
+  async getSteps(storyIds: string[]): Promise<Record<string, StoryTaskDto[]>> {
+    const steps: Record<string, StoryTaskDto[]> = {};
+    for (const { id, storyId, title, done } of await boardRepo.tasksForStories(storyIds)) {
+      (steps[storyId] ??= []).push({ id, storyId, title, done });
+    }
+    return steps;
+  },
   /** Public route calls this only after validating a project sharing token. */
   getPublicDetails: getPublicStoryDetails,
 
@@ -45,14 +53,14 @@ export const boardService = {
 
   async getStory(storyId: string): Promise<ActionResult<StoryDto>> {
     const story = await boardRepo.storyById(storyId);
-    if (!story) return fail("User story ne postoji");
+    if (!story) return fail("Zadatak ne postoji");
     return ok(story);
   },
 
   /** Story lookup scoped to a project — a foreign story ID is reported as missing. */
   async getProjectStory(projectId: string, storyId: string): Promise<ActionResult<StoryDto>> {
     const story = await boardRepo.storyById(storyId);
-    if (!story || story.projectId !== projectId) return fail("User story ne postoji");
+    if (!story || story.projectId !== projectId) return fail("Zadatak ne postoji");
     return ok(story);
   },
 
@@ -94,7 +102,12 @@ export const boardService = {
   async createStory(
     projectId: string,
     authorId: string,
-    input: StoryInput & { columnId?: string | null; sprintId?: string | null },
+    input: StoryInput & {
+      columnId?: string | null;
+      sprintId?: string | null;
+      /** A report from a testing session: lands as a bug, its severity as the priority. */
+      bug?: { severity: StoryDto["priority"]; qaSessionId: string };
+    },
   ): Promise<ActionResult<void>> {
     let columnId = input.columnId ?? null;
     let sprintId = input.sprintId ?? null;
@@ -105,7 +118,7 @@ export const boardService = {
     const firstColumnId = columns[0]?.id ?? null;
 
     if (columnId && sprintId === null) {
-      if (!activeSprint) return fail("Pokrenite sprint pre dodavanja story-ja na board");
+      if (!activeSprint) return fail("Pokrenite sprint pre dodavanja zadatka na tablu");
       sprintId = activeSprint.id;
     }
     if (sprintId && activeSprint?.id === sprintId && columnId === null) {
@@ -115,7 +128,7 @@ export const boardService = {
     if (sprintId) {
       const sprint = await sprintsRepo.findById(sprintId);
       if (!sprint || sprint.projectId !== projectId) return fail("Sprint ne postoji");
-      if (sprint.status === "completed") return fail("Story ne može biti dodat u završen sprint");
+      if (sprint.status === "completed") return fail("Zadatak ne može biti dodat u završen sprint");
     }
     const position = await boardRepo.nextStoryPosition(projectId, columnId);
     await boardRepo.createStory({
@@ -126,6 +139,7 @@ export const boardService = {
       description: input.description,
       position,
       authorId,
+      ...(input.bug && { type: "bug" as const, bugStatus: "open" as const, priority: input.bug.severity, ...input.bug }),
     });
     return ok(undefined);
   },
@@ -141,7 +155,7 @@ export const boardService = {
     titleDesc: StoryInput,
     details: StoryDetailsInput,
   ): Promise<ActionResult<void>> {
-    if (story.projectId !== projectId) return fail("Story ne pripada ovom projektu");
+    if (story.projectId !== projectId) return fail("Zadatak ne pripada ovom projektu");
     let sprintId = details.sprintId;
     let columnId = details.columnId;
     const [activeSprint, columns] = await Promise.all([
@@ -150,7 +164,7 @@ export const boardService = {
     ]);
 
     if (columnId && sprintId === null) {
-      if (!activeSprint) return fail("Pokrenite sprint pre prebacivanja story-ja na board");
+      if (!activeSprint) return fail("Pokrenite sprint pre prebacivanja zadatka na tablu");
       sprintId = activeSprint.id;
     }
     if (sprintId && activeSprint?.id === sprintId && columnId === null) {
@@ -164,7 +178,7 @@ export const boardService = {
       const sprint = await sprintsRepo.findById(sprintId);
       if (!sprint || sprint.projectId !== projectId) return fail("Sprint ne postoji");
       if (sprint.status === "completed" && sprint.id !== story.sprintId) {
-        return fail("Story ne može biti premešten u završen sprint");
+        return fail("Zadatak ne može biti premešten u završen sprint");
       }
     }
     if (columnId && !columns.some((col) => col.id === columnId)) return fail("Kolona ne postoji");
@@ -176,7 +190,6 @@ export const boardService = {
       title: titleDesc.title,
       description: titleDesc.description,
       assigneeId: details.assigneeId,
-      storyPoints: details.storyPoints,
       estimatedHours: details.estimatedHours,
       priority: details.priority,
       dueDate: details.dueDate,
@@ -216,7 +229,7 @@ export const boardService = {
       return fail("Predlog više nije aktuelan. Osvežite tablu i pokušajte ponovo.");
     }
     const updated = await boardRepo.assignStoryFromSuggestion(projectId, storyId, newAssigneeId, expected);
-    if (!updated) return fail("Story je u međuvremenu izmenjen. Osvežite tablu.");
+    if (!updated) return fail("Zadatak je u međuvremenu izmenjen. Osvežite tablu.");
     return ok(story.title);
   },
 
@@ -237,7 +250,7 @@ export const boardService = {
     if (input.toColumnId !== null) {
       const col = await boardRepo.columnById(input.toColumnId);
       if (!col || col.projectId !== projectId) return fail("Kolona ne postoji");
-      if (!activeSprint) return fail("Pokrenite sprint pre prebacivanja story-ja na board");
+      if (!activeSprint) return fail("Pokrenite sprint pre prebacivanja zadatka na tablu");
       await boardRepo.moveStory({
         projectId,
         storyId: story.id,
