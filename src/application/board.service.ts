@@ -51,6 +51,9 @@ export const boardService = {
   /** "My Work" — all stories assigned to the user, across all projects. */
   myWork: (userId: string) => boardRepo.assignedToUser(userId),
 
+  /** Tasks matching the text, only in projects the user belongs to. */
+  search: (userId: string, query: string) => boardRepo.search(userId, query, 20),
+
   async getStory(storyId: string): Promise<ActionResult<StoryDto>> {
     const story = await boardRepo.storyById(storyId);
     if (!story) return fail("Zadatak ne postoji");

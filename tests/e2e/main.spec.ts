@@ -104,7 +104,19 @@ test("a team plans and runs a sprint", async ({ page, browser }) => {
     await page.getByRole("link", { name: "Backlog" }).click();
     for (const title of ["Uvoz projekta", "Javni link table", "Izbor jezika"]) await newTask(page, title);
     await expect(page.getByText("SS-1", { exact: true })).toBeVisible();
+    const filter = page.getByRole("searchbox", { name: "Pretraga backloga" });
+    await filter.fill("javni");
+    await expect(card(page, "Javni link table")).toBeVisible();
+    await expect(card(page, "Izbor jezika")).toHaveCount(0);
+    await filter.fill("");
     await shot(page, "02-backlog");
+
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Pretraga", exact: true }).fill("javni");
+    await expect(page.getByRole("option", { name: /Javni link table/ })).toBeVisible();
+    await shot(page, "02b-pretraga");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
   });
 
   await test.step("starts a sprint", async () => {
@@ -289,8 +301,8 @@ test("a team plans and runs a sprint", async ({ page, browser }) => {
     await expect(page.getByRole("link", { name: /Uvoz projekta/ }).first()).toBeVisible();
     await shot(page, "07-moji-zadaci");
     await page.goto("/about");
-    await expect(page.getByText("razvija i održava Stative Software Solutions")).toBeVisible();
-    await shot(page, "08-o-sistemu");
+    await expect(page.getByRole("heading", { name: "Uloge i prava" })).toBeVisible();
+    await shot(page, "08-o-softveru");
     await page.goto("/account");
     await page.getByRole("button", { name: "Tamna" }).click();
     const language = (label: string) => page.getByRole("combobox", { name: label });

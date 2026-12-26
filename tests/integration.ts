@@ -161,6 +161,14 @@ async function main() {
     const crossTask = await boardService.addTask(foreign.id, titleIds.get("B")!, "x");
     check("cannot add a task to another project's story", !crossTask.ok);
 
+    console.log("\nSearch:");
+    const found = await boardService.search(owner.id, "a");
+    check("finds by title, in own projects", found.some((hit) => hit.id === titleIds.get("A")));
+    check("finds nothing in other people's projects", (await boardService.search(other.id, "a")).every((hit) => hit.projectId !== pid));
+    const [first] = found.filter((hit) => hit.id === titleIds.get("A"));
+    check("finds by key", (await boardService.search(owner.id, first.key.toLowerCase())).map((hit) => hit.id).join() === first.id, first.key);
+    check("wildcards are taken literally", (await boardService.search(owner.id, "%_")).length === 0);
+
     console.log("\nPartial-update safety:");
     const before = unwrap(await boardService.getStory(titleIds.get("B")!));
     const badUpdate = await boardService.updateStoryFull(

@@ -18,6 +18,7 @@
   --viobg: #ebe8ff;
   --orabg: #ffe9dd;
   --progress: #101112;
+  --focus: #101112;
   --card-shadow: 0 1px 2px rgb(16 17 18 / 0.06), 0 4px 14px rgb(16 17 18 / 0.05);
   --pop-shadow: 0 4px 8px rgb(16 17 18 / 0.08), 0 16px 40px rgb(16 17 18 / 0.14);
   color-scheme: light;
@@ -37,6 +38,7 @@
   --viobg: #262243;
   --orabg: #3a2216;
   --progress: #c6ff3d;
+  --focus: #c6ff3d;
   --card-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
   --pop-shadow: 0 16px 40px rgb(0 0 0 / 0.6);
   color-scheme: dark;
@@ -57,6 +59,7 @@
   --color-viobg: var(--viobg);
   --color-orabg: var(--orabg);
   --color-progress: var(--progress);
+  --color-focus: var(--focus);
   --shadow-card: var(--card-shadow);
   --shadow-pop: var(--pop-shadow);
   --font-sans: "Geist Variable", system-ui, sans-serif;
@@ -75,7 +78,7 @@
     cursor: pointer;
   }
   :focus-visible {
-    outline: 2px solid var(--vio);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 }
@@ -114,9 +117,11 @@ dialog {
     accent-color: var(--progress);
     caret-color: var(--progress);
   }
+  /* Text fields: a thin ink edge with a lime halo instead of an outline. */
   input:focus-visible,
   textarea:focus-visible {
-    outline-offset: 0;
+    outline: none;
+    box-shadow: 0 0 0 1px var(--focus), 0 0 0 4px color-mix(in srgb, var(--lime) 55%, transparent);
   }
   textarea {
     resize: none;
@@ -152,6 +157,9 @@ dialog {
   input:-webkit-autofill {
     -webkit-text-fill-color: var(--ink);
     box-shadow: 0 0 0 40px var(--surf) inset;
+  }
+  input:-webkit-autofill:focus-visible {
+    box-shadow: 0 0 0 1px var(--focus), 0 0 0 4px color-mix(in srgb, var(--lime) 55%, transparent), 0 0 0 40px var(--surf) inset;
   }
   input[type="checkbox"],
   input[type="radio"] {

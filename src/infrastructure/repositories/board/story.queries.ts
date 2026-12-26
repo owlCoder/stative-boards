@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/infrastructure/db/client";
 import {
@@ -14,6 +14,7 @@ import {
 import type {
   BoardColumnWithStories,
   MyWorkItem,
+  SearchHit,
   ProjectExportComment,
   ProjectExportStory,
   ProjectExportTask,
@@ -202,6 +203,39 @@ export async function getCommentsForStoriesExport(storyIds: string[]): Promise<P
     .where(inArray(comments.storyId, storyIds))
     .orderBy(asc(comments.createdAt), asc(comments.id));
   return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+}
+
+/** Tasks in the user's projects whose title or key (SB-27) matches. */
+export async function searchStoriesForUser(userId: string, query: string, limit: number): Promise<SearchHit[]> {
+  const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+  const key = /^([\p{L}\p{N}]+)-(\d{1,9})$/u.exec(query);
+  return db
+    .select({
+      id: stories.id,
+      projectId: stories.projectId,
+      columnId: stories.columnId,
+      sprintId: stories.sprintId,
+      title: stories.title,
+      key: sql<string>`${ownProjects.key} || '-' || ${stories.number}`,
+      projectName: ownProjects.name,
+    })
+    .from(stories)
+    .innerJoin(ownProjects, eq(ownProjects.id, stories.projectId))
+    .innerJoin(
+      projectMembers,
+      and(eq(projectMembers.projectId, stories.projectId), eq(projectMembers.userId, userId)),
+    )
+    .where(
+      and(
+        isNull(ownProjects.deletedAt),
+        or(
+          ilike(stories.title, pattern),
+          key ? and(ilike(ownProjects.key, key[1]), eq(stories.number, Number(key[2]))) : undefined,
+        ),
+      ),
+    )
+    .orderBy(desc(stories.updatedAt))
+    .limit(limit);
 }
 
 /** All stories assigned to the user, across all their projects — for "My Work". */

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { Button, EmptyState } from "@/components/ui/controls";
+import { Button, EmptyState, Input } from "@/components/ui/controls";
 import { Icon } from "@/components/ui/icons";
 import { Avatar, Mono, Priority, StateGlyph, Tag } from "@/components/ui/display";
 import { useToast } from "@/components/ui/overlay";
@@ -32,6 +32,10 @@ export function BacklogView({ stories: serverStories, ...context }: BoardContext
   const sensors = useDragSensors();
   const { run, pending } = useAction();
   const [creating, setCreating] = useState(false);
+  const [query, setQuery] = useState("");
+  const [priority, setPriority] = useState("");
+  const [assignee, setAssignee] = useState("");
+  const f = dict.filters;
 
   const [stories, setStories] = useState(serverStories);
   const [seen, setSeen] = useState(serverStories);
@@ -42,7 +46,20 @@ export function BacklogView({ stories: serverStories, ...context }: BoardContext
 
   // Work finished in an earlier sprint is history, not backlog.
   const completed = new Set(sprints.filter((sprint) => sprint.status === "completed").map((sprint) => sprint.id));
-  const visible = stories.filter((story) => !(story.completedAt && story.sprintId && completed.has(story.sprintId)));
+  const current = stories.filter((story) => !(story.completedAt && story.sprintId && completed.has(story.sprintId)));
+  const needle = query.trim().toLocaleLowerCase();
+  const visible = current.filter(
+    (story) =>
+      (!needle || `${story.key} ${story.title}`.toLocaleLowerCase().includes(needle)) &&
+      (!priority || story.priority === priority) &&
+      (!assignee || (assignee === "-" ? !story.assigneeId : story.assigneeId === assignee)),
+  );
+  const filtering = Boolean(needle || priority || assignee);
+  const clearFilters = () => {
+    setQuery("");
+    setPriority("");
+    setAssignee("");
+  };
   const targets = sprints.filter((sprint) => sprint.status !== "completed");
   const { selected, open, close } = useSelectedStory(stories);
 
@@ -82,7 +99,48 @@ export function BacklogView({ stories: serverStories, ...context }: BoardContext
 
   return (
     <div className="px-4 py-2 sm:px-5">
-      {visible.length > 0 && (
+      {current.length > 0 && (
+        <>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <Input
+            type="search"
+            icon="search"
+            aria-label={f.search}
+            placeholder={f.search}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="w-full sm:w-72"
+          />
+          <Select
+            label={f.priority}
+            value={priority}
+            onChange={setPriority}
+            className="w-44"
+            options={[
+              { value: "", label: f.anyPriority, icon: <Icon name="sliders" size={16} className="text-mute" /> },
+              ...(["high", "medium", "low"] as const).map((level) => ({
+                value: level,
+                label: dict.story[level],
+                icon: <Priority level={level} label={dict.story[level]} />,
+              })),
+            ]}
+          />
+          <Select
+            label={f.assignee}
+            value={assignee}
+            onChange={setAssignee}
+            className="w-52"
+            options={[
+              { value: "", label: f.anyone, icon: <Icon name="users" size={16} className="text-mute" /> },
+              { value: "-", label: f.unassigned, icon: <Icon name="user" size={16} className="text-mute" /> },
+              ...context.members.map((member) => {
+                const name = `${member.firstName} ${member.lastName}`;
+                return { value: member.userId, label: name, icon: <Avatar name={name} size={20} /> };
+              }),
+            ]}
+          />
+          {filtering && <Button variant="ghost" icon="x" onClick={clearFilters}>{f.clear}</Button>}
+        </div>
         <div className="mb-3 flex min-h-9 flex-wrap items-center gap-3">
           <p className="flex items-center gap-2 text-[13px] text-mute">
             <Icon name="list" />
@@ -92,8 +150,13 @@ export function BacklogView({ stories: serverStories, ...context }: BoardContext
             <Button variant="primary" icon="plus" className="ml-auto" onClick={() => setCreating(true)}>{dict.board.newStory}</Button>
           )}
         </div>
+        </>
       )}
-      {visible.length === 0 ? (
+      {filtering && visible.length === 0 ? (
+        <EmptyState icon="search" title={f.noMatch}>
+          <Button icon="x" onClick={clearFilters}>{f.clear}</Button>
+        </EmptyState>
+      ) : current.length === 0 ? (
         <EmptyState icon="list" title={t.emptyTitle} message={t.emptyMessage}>
           {canEdit && <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>{dict.board.newStory}</Button>}
         </EmptyState>

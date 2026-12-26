@@ -41,6 +41,16 @@ export interface MyWorkItem extends StoryDto {
   columnName: string | null;
 }
 
+export interface SearchHit {
+  id: string;
+  projectId: string;
+  columnId: string | null;
+  sprintId: string | null;
+  title: string;
+  key: string;
+  projectName: string;
+}
+
 export interface StoryTaskDto {
   id: string;
   storyId: string;

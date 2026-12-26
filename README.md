@@ -1,30 +1,86 @@
-# Stative Boards
+<p align="center">
+  <img src="docs/logo.svg" alt="Stative Boards logo" width="96" height="96">
+</p>
 
-Project boards, backlog and sprints for teams. Open source and self-hosted, by
-[Stative Software Solutions](https://stative.nl).
+<h1 align="center">Stative Boards</h1>
 
-![Sprint board](docs/screenshots/board.png)
+<p align="center">
+  Boards, backlog and sprints for teams. Open source and self-hosted.<br>
+  By <a href="https://stative.nl">Stative Software Solutions</a>.
+</p>
 
-## What it does
+<p align="center">
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-c6ff3d?labelColor=101112"></a>
+  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-c6ff3d?labelColor=101112">
+  <img alt="PostgreSQL 16 or newer" src="https://img.shields.io/badge/PostgreSQL-16%2B-c6ff3d?labelColor=101112">
+  <img alt="Docker Compose" src="https://img.shields.io/badge/Docker-Compose-c6ff3d?labelColor=101112">
+</p>
 
-- **Board** with drag and drop, your own columns, work-in-progress limits and live updates between browsers.
-- **Backlog and sprints**: estimates in hours, sprint chart, load per member, capacity suggestions and retrospectives.
-- **Tasks** with keys such as `SB-27`, checklist, comments, priority, due date and assignee.
-- **Peer testing** between projects: one project invites another to test it; the reports land in its backlog as bugs.
-- **People and roles** per project: Administrator, Member, Viewer. Invitation links and a public read-only link.
-- **Export** to JSON and CSV, a printable report, and import of JSON exports (including Tapiz Boards).
-- **Bot protection** on sign-in and sign-up with a self-hosted [ALTCHA](https://altcha.org) proof of work: no third party, no tracking.
-- **Serbian** (Latin and Cyrillic) and **English**, light and dark theme, usable on a phone.
+<p align="center">
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#running-in-production">Production</a> ·
+  <a href="#development">Development</a> ·
+  <a href="#contributing">Contributing</a>
+</p>
 
-| Task | Peer testing |
+![Sprint board with the sprint chart and member load](docs/screenshots/board.png)
+
+## Screenshots
+
+| Sign in | Projects |
 | --- | --- |
-| ![Task panel](docs/screenshots/task.png) | ![Peer testing](docs/screenshots/testing.png) |
+| ![Sign-in screen with a board to try](docs/screenshots/login.png) | ![Project overview](docs/screenshots/projects.png) |
 
-| Sign in | Dark theme |
+| Task | Backlog |
 | --- | --- |
-| ![Sign in](docs/screenshots/login.png) | ![Dark board](docs/screenshots/board-dark.png) |
+| ![Task panel with checklist and comments](docs/screenshots/task.png) | ![Backlog with search and filters](docs/screenshots/backlog.png) |
 
-## Run it with Docker
+| Sprints | Peer testing |
+| --- | --- |
+| ![Sprints](docs/screenshots/sprints.png) | ![Peer testing between projects](docs/screenshots/testing.png) |
+
+| Search (Ctrl+K) | About |
+| --- | --- |
+| ![Search across projects and tasks](docs/screenshots/search.png) | ![About page](docs/screenshots/about.png) |
+
+**Dark theme**
+
+![Board in the dark theme](docs/screenshots/board-dark.png)
+
+## Features
+
+**Planning**
+
+- A board with drag and drop, your own columns, work-in-progress limits and live updates between browsers.
+- A backlog ordered by dragging, with search and filters by priority and assignee.
+- Sprints with estimates in hours, a burndown chart, load per member, capacity suggestions and retrospectives.
+- Tasks with keys such as `SB-27`, a checklist, comments, priority, due date and assignee.
+
+**Working together**
+
+- Projects are private, with a role per project: Administrator, Member or Viewer.
+- Invitation links, and a public read-only link for clients or mentors.
+- Peer testing: one project invites another to test it, and the reports land in its backlog as bugs.
+
+**Finding and keeping**
+
+- Search across every project with `Ctrl+K`, an overview of open and overdue work, and "My tasks".
+- Export to JSON and CSV, a printable report, and import of JSON exports (including Tapiz Boards).
+- A Trash from which deleted projects can be restored.
+
+**Comfort and safety**
+
+- Serbian (Latin and Cyrillic) and English, light and dark theme, usable on a phone.
+- A self-hosted [ALTCHA](https://altcha.org) proof of work against bots, throttling of failed
+  sign-ins and passwords stored as scrypt hashes.
+- No tracking and no outside services: the data stays in your database.
+
+## Quick start
+
+You need Docker with the Compose plugin.
 
 ```sh
 git clone https://github.com/owlCoder/stative-boards
@@ -36,6 +92,8 @@ docker compose up -d --build
 Open <http://localhost:3004> and create an account. The database is migrated when
 the application starts.
 
+## Configuration
+
 | Variable | Meaning |
 | --- | --- |
 | `POSTGRES_PASSWORD` | Password of the bundled database. Required. |
@@ -46,17 +104,42 @@ the application starts.
 | `APP_PORT` | Port on the host, default 3004. |
 | `TZ` | Time zone for dates and deadlines, default `Europe/Belgrade`. |
 
-### In production
+## Running in production
 
 - Put it behind a reverse proxy with TLS. The proxy must pass the `Host` header
-  and must not buffer `/api/projects/*/events` (the live updates).
-- Run **one** application instance: live updates and sign-in throttling are kept
-  in its memory.
-- Back up the database:
-  `docker compose exec db pg_dump -U stative stative_boards > backup.sql`
-- There is no outgoing email. If someone forgets a password, whoever runs the
-  server issues a temporary one:
-  `docker compose exec app node reset-password.cjs --email person@example.com`
+  and must not buffer `/api/projects/*/events` (the live updates). With
+  [Caddy](https://caddyserver.com) this is enough:
+
+  ```
+  boards.example.com {
+      reverse_proxy 127.0.0.1:3004
+  }
+  ```
+
+- Set `APP_PORT=127.0.0.1:3004` so that only the proxy can reach the application.
+- Run **one** application instance: live updates, sign-in throttling and used
+  bot-check solutions are kept in its memory.
+
+**Update**
+
+```sh
+git pull && docker compose up -d --build
+```
+
+**Back up and restore**
+
+```sh
+docker compose exec db pg_dump -U stative stative_boards > backup.sql
+# into an empty database:
+docker compose exec -T db psql -U stative stative_boards < backup.sql
+```
+
+**Forgotten password.** The application sends no email yet. Whoever runs the
+server issues a temporary password:
+
+```sh
+docker compose exec app node reset-password.cjs --email person@example.com
+```
 
 ## Development
 
@@ -77,8 +160,22 @@ npm run dev            # http://localhost:3004
 | `npm run test:integration` | Services against a throwaway PostgreSQL (needs Docker). |
 | `npm run test:e2e` | Main flows in a browser against a production build (needs Docker and `npx playwright install chromium`). |
 
-Built with Next.js, React, PostgreSQL, Drizzle and Better Auth. See
+Built with Next.js, React, TypeScript, Tailwind CSS, PostgreSQL, Drizzle and
+Better Auth. The layers and the decisions behind them are in
 [the architecture notes](docs/ARCHITECTURE.md).
+
+## Not there yet
+
+Password reset by email, notifications, file attachments, task labels and a new
+Android app. Ideas and votes are welcome in the
+[issues](https://github.com/owlCoder/stative-boards/issues).
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
+Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+Changes are listed in the [changelog](CHANGELOG.md).
 
 ## License
 

@@ -3,6 +3,7 @@ import type {
   BoardColumnWithStories,
   CommentDto,
   MyWorkItem,
+  SearchHit,
   StoryDto,
   StoryPriority,
   StoryTaskDto,
@@ -27,6 +28,7 @@ export interface BoardRepo {
   boardWithStories(projectId: string, sprintId: string): Promise<BoardColumnWithStories[]>;
   backlog(projectId: string, activeSprintId: string | null): Promise<StoryDto[]>;
   assignedToUser(userId: string): Promise<MyWorkItem[]>;
+  search(userId: string, query: string, limit: number): Promise<SearchHit[]>;
   storyById(id: string): Promise<StoryDto | null>;
   createStory(input: {
     projectId: string;

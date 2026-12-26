@@ -8,7 +8,9 @@ import { StateGlyph, Tag } from "@/components/ui/display";
 import { Dialog } from "@/components/ui/overlay";
 import { Icon } from "@/components/ui/icons";
 import { projectKeyFromName } from "@/domain/services/project-key";
-import type { ProjectDto } from "@/domain/types";
+import { StatTile } from "@/components/ui/stat";
+import { isOverdue, type MyWorkItem, type ProjectDto } from "@/domain/types";
+import { WorkRow } from "@/features/mywork/WorkRow";
 import { Page } from "@/features/shell/PageHeader";
 import { fmt } from "@/i18n/config";
 import { translateError } from "@/i18n/errors";
@@ -52,11 +54,18 @@ function CreateDialog({ open, onClose }: { open: boolean; onClose: () => void })
   );
 }
 
-export function ProjectsView({ projects }: { projects: ProjectDto[] }) {
+export function ProjectsView({ projects, mine, today }: { projects: ProjectDto[]; mine: MyWorkItem[]; today: string }) {
   const { dict } = useI18n();
   const t = dict.projects;
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
+  const sum = (pick: (project: ProjectDto) => number | undefined) =>
+    projects.reduce((total, project) => total + (pick(project) ?? 0), 0);
+  const done = sum((project) => project.doneCount);
+  // The nearest deadline first; tasks without one keep their order at the end.
+  const assigned = mine
+    .filter((item) => item.completedAt === null)
+    .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
   const actions = (
     <>
       <Button icon="upload" onClick={() => setImporting(true)}>{t.importProject}</Button>
@@ -69,6 +78,13 @@ export function ProjectsView({ projects }: { projects: ProjectDto[] }) {
       {projects.length === 0 ? (
         <EmptyState icon="folder" title={t.emptyTitle} message={t.emptyMessage}>{actions}</EmptyState>
       ) : (
+        <>
+        <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile icon="folder" label={dict.overview.projects} value={projects.length} />
+          <StatTile icon="clock" label={dict.overview.open} value={sum((project) => project.storyCount) - done} />
+          <StatTile icon="check" label={dict.overview.done} value={done} />
+          <StatTile icon="alert" label={dict.overview.overdue} value={assigned.filter((item) => isOverdue(item.dueDate, today)).length} alert />
+        </div>
         <ul className="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
           {projects.map((project) => {
             const total = project.storyCount ?? 0;
@@ -112,6 +128,32 @@ export function ProjectsView({ projects }: { projects: ProjectDto[] }) {
             </button>
           </li>
         </ul>
+        <section className="mt-6">
+          <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+              <Icon name="user" />
+              {dict.overview.mine}
+            </h2>
+            <Link href="/my-work" className="flex items-center gap-1.5 text-[13px] font-semibold hover:underline">
+              {dict.overview.all}
+              <Icon name="arrow" size={15} />
+            </Link>
+          </header>
+          {assigned.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[13px] text-mute">
+              {dict.overview.assignedEmpty}
+            </p>
+          ) : (
+            <ul className="grid gap-2 xl:grid-cols-2">
+              {assigned.slice(0, 6).map((item) => (
+                <li key={item.id}>
+                  <WorkRow item={item} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        </>
       )}
       <CreateDialog open={creating} onClose={() => setCreating(false)} />
       <ImportDialog open={importing} onClose={() => setImporting(false)} />

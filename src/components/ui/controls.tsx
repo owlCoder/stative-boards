@@ -68,7 +68,7 @@ export function IconButton({ icon, label, className, ...rest }: ButtonHTMLAttrib
   );
 }
 
-const field = "rounded-[10px] border border-line bg-surf text-sm text-ink placeholder:text-mute/70 enabled:hover:border-mute focus:border-ink disabled:opacity-60";
+const field = "rounded-[10px] border border-line bg-surf text-sm text-ink placeholder:text-mute/70 enabled:hover:border-mute focus:border-focus disabled:opacity-60";
 
 export function Input({ className, icon, suffix, ...rest }: InputHTMLAttributes<HTMLInputElement> & { icon?: IconName; suffix?: string }) {
   if (!icon && !suffix) return <input {...rest} className={cx(field, "h-10 w-full min-w-0 px-3", className)} />;

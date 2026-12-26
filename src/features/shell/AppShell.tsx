@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Avatar, StateGlyph } from "@/components/ui/display";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { Brand } from "@/components/ui/logo";
 import type { ProjectDto } from "@/domain/types";
 import { useI18n } from "@/i18n/I18nProvider";
 import { logoutAction } from "@/lib/actions/auth.actions";
+import { SearchPalette } from "./SearchPalette";
 
 const progress = (project: ProjectDto) =>
   project.storyCount ? (project.doneCount ?? 0) / project.storyCount : 0;
@@ -34,6 +35,17 @@ export function AppShell({ userName, projects, children }: {
   const { dict } = useI18n();
   const t = dict.nav;
   const pathname = usePathname();
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearching((shown) => !shown);
+      }
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
   const isHome = pathname === "/" || pathname.startsWith("/projects/");
   const main: { href: string; label: string; icon: IconName; active: boolean }[] = [
     { href: "/", label: t.projects, icon: "folder", active: pathname === "/" },
@@ -52,6 +64,16 @@ export function AppShell({ userName, projects, children }: {
         <Link href="/" className="px-2">
           <Brand />
         </Link>
+        <button
+          type="button"
+          onClick={() => setSearching(true)}
+          className="flex h-10 shrink-0 items-center gap-2.5 rounded-[10px] border border-line bg-surf px-2.5 text-[13.5px] text-mute hover:border-mute"
+        >
+          <Icon name="search" />
+          <span className="flex-1 text-left">{dict.search.button}</span>
+          <kbd className="rounded-md border border-line bg-sunk px-1.5 font-mono text-[11px]">Ctrl K</kbd>
+        </button>
+
         <nav aria-label={t.main} className="flex flex-col gap-0.5">
           {main.map((item) => (
             <SideLink key={item.href} href={item.href} active={item.active} icon={<Icon name={item.icon} className="text-mute" />}>
@@ -98,6 +120,8 @@ export function AppShell({ userName, projects, children }: {
         {children}
       </main>
 
+      <SearchPalette open={searching} onClose={() => setSearching(false)} projects={projects} />
+
       <nav aria-label={t.main} className="fixed inset-x-3 bottom-3 z-30 flex h-[62px] items-center justify-around rounded-[20px] bg-ink md:hidden">
         {phone.map((item) => (
           <Link
@@ -110,6 +134,9 @@ export function AppShell({ userName, projects, children }: {
             <Icon name={item.icon} size={21} />
           </Link>
         ))}
+        <button type="button" aria-label={dict.search.button} onClick={() => setSearching(true)} className="flex h-11 w-16 items-center justify-center rounded-[14px] text-app">
+          <Icon name="search" size={21} />
+        </button>
       </nav>
     </div>
   );

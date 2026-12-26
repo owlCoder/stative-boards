@@ -7,7 +7,7 @@ const PAIRS: Record<string, string> = {
 };
 
 /** Names that stay in Latin script. Words with q, w, x or y and ALL-CAPS acronyms stay too. */
-const KEEP = new Set(["Stative", "Boards", "Tapiz", "Solutions", "Software", "Danijel", "Backlog", "backlog", "sprint"]);
+const KEEP = new Set(["Stative", "Boards", "Tapiz", "Solutions", "Software", "Danijel", "Backlog", "backlog", "backloga", "backlogu", "sprint", "GitHub", "Docker", "scrypt"]);
 
 function word(value: string): string {
   if (KEEP.has(value) || /[qwxy]/i.test(value) || /^[A-Z]{2,}$/.test(value)) return value;

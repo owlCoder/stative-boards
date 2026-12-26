@@ -68,6 +68,12 @@ Serbian in Latin script is the source dictionary. The Cyrillic one is
 transliterated from it at run time; English mirrors its shape. Server messages are
 written in Serbian and translated in the browser (`src/i18n/errors.ts`).
 
+## Search
+
+`Ctrl+K` lists projects and pages the browser already has; tasks come from a
+server action that joins on the caller's memberships, so it cannot return
+anything from a project they do not belong to.
+
 ## SQL note
 
 In a query without joins Drizzle renders a column as a bare `"id"`. Inside a

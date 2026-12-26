@@ -1,0 +1,13 @@
+name: Idea
+description: Suggest a feature or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: What are you trying to do
+      description: The situation in your team, not only the feature.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What would help
