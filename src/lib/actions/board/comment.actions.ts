@@ -4,6 +4,7 @@ import { z } from "zod";
 import { commentSchema } from "@/domain/validation/story.schema";
 import { boardService } from "@/application/board.service";
 import { eventsService } from "@/application/events.service";
+import { notificationsService } from "@/application/notifications.service";
 import { canAdminister } from "@/domain/services/project-roles";
 import { requireProjectViewer } from "@/lib/guards";
 import { ok, fail, type ActionResult } from "@/lib/action-result";
@@ -23,6 +24,7 @@ export async function addCommentAction(projectId: unknown, input: unknown): Prom
     const story = storyResult.data;
     await boardService.addComment(parsed.data.storyId, user.id, parsed.data.body);
     await eventsService.log(pid, user.id, "comment_added", story.title, story.id);
+    await notificationsService.commented(story, user, parsed.data.body);
     revalidateBoard(pid);
     return ok(undefined);
   });

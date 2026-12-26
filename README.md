@@ -55,20 +55,22 @@
 **Planning**
 
 - A board with drag and drop, your own columns, work-in-progress limits and live updates between browsers.
-- A backlog ordered by dragging, with search and filters by priority and assignee.
+- A backlog ordered by dragging, with search and filters by priority, label and assignee.
 - Sprints with estimates in hours, a burndown chart, load per member, capacity suggestions and retrospectives.
-- Tasks with keys such as `SB-27`, a checklist, comments, priority, due date and assignee.
+- Tasks with keys such as `SB-27`, labels, attachments, a checklist, comments, priority, due date and assignee.
 
 **Working together**
 
 - Projects are private, with a role per project: Administrator, Member or Viewer.
+- Notifications when a task is assigned to you or someone comments on one you take part in.
 - Invitation links, and a public read-only link for clients or mentors.
 - Peer testing: one project invites another to test it, and the reports land in its backlog as bugs.
 
 **Finding and keeping**
 
 - Search across every project with `Ctrl+K`, an overview of open and overdue work, and "My tasks".
-- Export to JSON and CSV, a printable report, and import of JSON exports (including Tapiz Boards).
+- Export to JSON and CSV (without attached files), a printable report, and import of JSON exports
+  (including Tapiz Boards).
 - A Trash from which deleted projects can be restored.
 
 **Comfort and safety**
@@ -76,7 +78,8 @@
 - Serbian (Latin and Cyrillic) and English, light and dark theme, usable on a phone.
 - A self-hosted [ALTCHA](https://altcha.org) proof of work against bots, throttling of failed
   sign-ins and passwords stored as scrypt hashes.
-- No tracking and no outside services: the data stays in your database.
+- Password reset by email through your own SMTP server.
+- No tracking and no outside services: the data, attachments included, stays in your database.
 
 ## Quick start
 
@@ -101,6 +104,9 @@ the application starts.
 | `BETTER_AUTH_URL` | The address people use. Set it to your `https://` address in production. |
 | `ALLOW_SIGNUP` | `false` closes registration; invitation links keep working. |
 | `BOT_CHECK` | `off` disables the bot check. The check needs HTTPS or `localhost`, so switch it off if the app is served over plain HTTP. |
+| `SMTP_HOST`, `SMTP_FROM` | Mail server and sender address. Both turn on password reset by email. |
+| `SMTP_PORT` | Default 587 (STARTTLS); 465 uses TLS from the start. |
+| `SMTP_USER`, `SMTP_PASSWORD` | Sign-in to the mail server, if it needs one. |
 | `APP_PORT` | Port on the host, default 3004. |
 | `TZ` | Time zone for dates and deadlines, default `Europe/Belgrade`. |
 
@@ -134,8 +140,12 @@ docker compose exec db pg_dump -U stative stative_boards > backup.sql
 docker compose exec -T db psql -U stative stative_boards < backup.sql
 ```
 
-**Forgotten password.** The application sends no email yet. Whoever runs the
-server issues a temporary password:
+Attachments (up to 10 MB each) are stored in the database, so this one file holds
+them too. A reverse proxy must allow request bodies of at least 11 MB.
+
+**Forgotten password.** With SMTP configured, the sign-in page offers a reset
+link by email; it works for one hour, once. The link points to `BETTER_AUTH_URL`.
+Without email, whoever runs the server issues a temporary password:
 
 ```sh
 docker compose exec app node reset-password.cjs --email person@example.com
@@ -166,8 +176,7 @@ Better Auth. The layers and the decisions behind them are in
 
 ## Not there yet
 
-Password reset by email, notifications, file attachments, task labels and a new
-Android app. Ideas and votes are welcome in the
+A new Android app, and notifications by email. Ideas and votes are welcome in the
 [issues](https://github.com/owlCoder/stative-boards/issues).
 
 ## Contributing

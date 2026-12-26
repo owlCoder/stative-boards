@@ -51,3 +51,19 @@ export function clearLoginFailures(email: string): void {
 export function clientIp(headers: Headers): string | null {
   return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || null;
 }
+
+/** Reset emails: a few per address and per client in the same window. */
+export function allowResetRequest(email: string, ip: string | null): boolean {
+  const now = Date.now();
+  const keys = [{ key: `reset:${email.toLowerCase()}`, limit: 3 }];
+  if (ip) keys.push({ key: `reset-ip:${ip}`, limit: 10 });
+  if (keys.some(({ key, limit }) => current(key, now) >= limit)) return false;
+  if (failures.size > MAX_TRACKED_KEYS) {
+    for (const [key, entry] of failures) if (entry.resetAt <= now) failures.delete(key);
+  }
+  for (const { key } of keys) {
+    const count = current(key, now);
+    failures.set(key, { count: count + 1, resetAt: count === 0 ? now + WINDOW_MS : failures.get(key)!.resetAt });
+  }
+  return true;
+}

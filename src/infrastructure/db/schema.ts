@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  customType,
   date,
   index,
   integer,
@@ -19,6 +20,7 @@ const id = () =>
     .$defaultFn(() => crypto.randomUUID());
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 const createdAt = () => at("created_at").notNull().defaultNow();
 const updatedAt = () =>
   at("updated_at")
@@ -387,4 +389,48 @@ export const projectEvents = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("ix_project_events_project_created").on(t.projectId, t.createdAt)],
+);
+
+/** Files on a story, stored in the database so that one dump backs up everything. */
+export const attachments = pgTable(
+  "attachments",
+  {
+    id: id(),
+    storyId: text("story_id")
+      .notNull()
+      .references(() => stories.id, { onDelete: "cascade" }),
+    uploaderId: text("uploader_id").references(() => users.id, { onDelete: "set null" }),
+    uploaderName: varchar("uploader_name", { length: 201 }).notNull().default(""),
+    fileName: varchar("file_name", { length: 255 }).notNull(),
+    mimeType: varchar("mime_type", { length: 127 }).notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ix_attachments_story").on(t.storyId)],
+);
+
+export const notificationType = pgEnum("notification_type", ["assigned", "comment"]);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: notificationType("type").notNull(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    storyId: text("story_id")
+      .notNull()
+      .references(() => stories.id, { onDelete: "cascade" }),
+    actorName: varchar("actor_name", { length: 201 }).notNull().default(""),
+    /** Start of the comment; empty for an assignment. */
+    excerpt: varchar("excerpt", { length: 200 }).notNull().default(""),
+    readAt: at("read_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ix_notifications_user_created").on(t.userId, t.createdAt)],
 );

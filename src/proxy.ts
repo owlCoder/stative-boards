@@ -1,7 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/register", "/api/health", "/api/altcha"];
+const PUBLIC_PATHS = ["/login", "/register", "/forgot", "/reset", "/api/health", "/api/altcha"];
 /** Token-gated pages that must open without an account. */
 const PUBLIC_PREFIXES = ["/board/", "/join/", "/qa/"];
 
@@ -21,5 +21,5 @@ export default function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|robots.txt).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|robots.txt|api/attachments).*)"],
 };

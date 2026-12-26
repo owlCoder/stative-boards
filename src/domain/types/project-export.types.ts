@@ -1,3 +1,4 @@
+import type { LabelDto } from "@/domain/types/label.types";
 import type { BoardColumnDto } from "@/domain/types/story.types";
 import type { ProjectMemberDto } from "@/domain/types/project.types";
 import type { ProjectEventType } from "@/domain/types/event.types";
@@ -107,4 +108,6 @@ export interface ProjectExportData {
   comments: ProjectExportComment[];
   retrospectives: ProjectExportRetrospective[];
   activities: ProjectExportActivity[];
+  labels: LabelDto[];
+  storyLabels: { storyId: string; labelId: string }[];
 }

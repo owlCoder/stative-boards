@@ -3,14 +3,20 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { APIError } from "better-auth/api";
-import { loginSchema, registerSchema } from "@/domain/validation/user.schema";
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+} from "@/domain/validation/user.schema";
 import { fullName } from "@/domain/types";
 import { invitesService } from "@/application/invites.service";
 import { usersService } from "@/application/users.service";
 import { auth, signupAllowed } from "@/lib/auth";
-import { fail, type ActionResult } from "@/lib/action-result";
+import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { passesBotCheck } from "@/lib/bot-check";
-import { clearLoginFailures, clientIp, isLoginThrottled, recordLoginFailure } from "@/lib/login-throttle";
+import { allowResetRequest, clearLoginFailures, clientIp, isLoginThrottled, recordLoginFailure } from "@/lib/login-throttle";
+import { mailEnabled } from "@/lib/mail";
 
 /** A path on this application only, so a crafted link cannot send users elsewhere. */
 function safeNext(next: unknown): string {
@@ -69,4 +75,29 @@ export async function registerAction(input: unknown, inviteToken?: unknown): Pro
 export async function logoutAction(): Promise<void> {
   await auth.api.signOut({ headers: await headers() });
   redirect("/login");
+}
+
+/** The answer is the same whether or not an account has the address. */
+export async function requestPasswordResetAction(input: unknown): Promise<ActionResult> {
+  const parsed = forgotPasswordSchema.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0].message);
+  if (!mailEnabled()) return fail("Slanje emaila nije podešeno na ovom serveru");
+  if (!(await passesBotCheck(altchaField(input)))) return fail(BOT_CHECK_FAILED);
+  const requestHeaders = await headers();
+  if (allowResetRequest(parsed.data.email, clientIp(requestHeaders))) {
+    await auth.api.requestPasswordReset({ body: { email: parsed.data.email }, headers: requestHeaders });
+  }
+  return ok(undefined);
+}
+
+export async function resetPasswordAction(input: unknown): Promise<ActionResult> {
+  const parsed = resetPasswordSchema.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0].message);
+  try {
+    await auth.api.resetPassword({ body: { token: parsed.data.token, newPassword: parsed.data.password } });
+  } catch (err) {
+    if (!(err instanceof APIError)) throw err;
+    return fail("Link za promenu lozinke nije važeći ili je istekao");
+  }
+  redirect("/login?reset=1");
 }

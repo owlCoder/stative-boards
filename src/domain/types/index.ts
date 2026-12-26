@@ -5,3 +5,6 @@ export * from "./project-export.types";
 export * from "./sprint.types";
 export * from "./event.types";
 export * from "./qa.types";
+export * from "./label.types";
+export * from "./attachment.types";
+export * from "./notification.types";

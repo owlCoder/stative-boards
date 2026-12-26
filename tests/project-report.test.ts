@@ -69,6 +69,8 @@ function fixture(): ProjectExportData {
       { id: "retro1", sprintId: "earlier", category: "good", body: "Great", authorId: null, authorName: "Author", authorEmail: "author@example.test", createdAt: "2026-01-14T00:00:00.000Z" },
     ],
     activities: [],
+    labels: [],
+    storyLabels: [],
   };
 }
 

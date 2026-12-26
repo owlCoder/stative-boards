@@ -19,6 +19,10 @@ export DATABASE_URL="postgres://postgres:test@127.0.0.1:$db_port/boards"
 export BETTER_AUTH_SECRET=test-secret-only-for-the-throwaway-database
 export BETTER_AUTH_URL="http://localhost:$app_port"
 export NEXT_TELEMETRY_DISABLED=1
+# The test itself listens here and reads the password reset email.
+export SMTP_HOST=127.0.0.1
+export SMTP_PORT=${TEST_SMTP_PORT:-2525}
+export SMTP_FROM="Stative Boards <boards@example.com>"
 npx tsx scripts/migrate.ts
 [ -n "${SKIP_BUILD:-}" ] || npx next build
 node_modules/.bin/next start -p "$app_port" &

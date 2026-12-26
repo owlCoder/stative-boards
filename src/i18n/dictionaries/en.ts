@@ -38,6 +38,7 @@ export const en: Dict = {
   nav: {
     projects: "Projects",
     myWork: "My work",
+    notifications: "Notifications",
     trash: "Trash",
     account: "Account",
     about: "About",
@@ -77,6 +78,19 @@ export const en: Dict = {
     haveAccount: "Already have an account?",
     signupClosed: "Registration is closed. Ask a project administrator for an invitation link.",
     sourceCode: "Source code",
+    forgotLink: "Forgot your password?",
+    forgotTitle: "New password",
+    forgotSubtitle: "Enter the email address of your account. We will send a link for setting a new password.",
+    forgotUnavailable: "This server is not set up to send email. Ask the person who runs it for a new password.",
+    forgotButton: "Send the link",
+    forgotSent: "If an account has that address, we have sent a link that works for one hour. Check your spam folder too.",
+    backToLogin: "Back to sign in",
+    resetTitle: "Set your password",
+    resetSubtitle: "After the change you will be signed out on every device.",
+    newPassword: "New password",
+    resetButton: "Save the password",
+    newLink: "Ask for a new link",
+    passwordChanged: "Your password was changed. Sign in with the new one.",
     botCheck: {
       title: "Bot protection",
       working: "Checking…",
@@ -179,6 +193,55 @@ export const en: Dict = {
     deleteMessage: "Task {key} and its comments will be permanently deleted.",
     move: "Move",
   },
+  labels: {
+    title: "Labels",
+    hint: "Short marks for recognising and filtering tasks.",
+    choose: "Add a label",
+    none: "The project has no labels yet.",
+    newName: "New label",
+    name: "Label name",
+    color: "Colour",
+    create: "Create and add",
+    filter: "Label",
+    any: "All labels",
+    deleteTitle: "Delete label",
+    deleteMessage: "The label “{name}” will be removed from every task.",
+    colors: {
+      violet: "Violet",
+      blue: "Blue",
+      teal: "Teal",
+      green: "Green",
+      yellow: "Yellow",
+      orange: "Orange",
+      red: "Red",
+      gray: "Grey",
+    },
+  },
+  attachments: {
+    title: "Attachments",
+    add: "Add files or drop them here",
+    uploading: "Uploading: {name}",
+    limit: "Up to 10 MB per file, at most 20 per task.",
+    download: "Download",
+    none: "No attachments.",
+  },
+  notifications: {
+    title: "Notifications",
+    assigned: "assigned you the task",
+    commented: "commented on",
+    markAll: "Mark all as read",
+    unread: "Unread: {count}",
+    emptyTitle: "No notifications",
+    emptyMessage: "You will see it here when someone assigns you a task or comments on a task you take part in.",
+  },
+  resetMail: {
+    subject: "New password for Stative Boards",
+    greeting: "Hello {name},",
+    intro: "A new password was requested for your account. Set it with this link:",
+    button: "Set a new password",
+    expires: "The link works for one hour and only once.",
+    ignore: "If you did not ask for this, ignore the message. Your password stays the same.",
+  },
   backlog: {
     title: "Backlog",
     emptyTitle: "The backlog is empty",
@@ -247,7 +310,7 @@ export const en: Dict = {
     repo: "GitHub repository",
     repoHint: "For example https://github.com/owner/repo",
     export: "Export",
-    exportHint: "The whole project, for archiving or moving to another installation.",
+    exportHint: "The project, for archiving or moving to another installation. Attached files are not included.",
     exportJson: "Export JSON",
     exportCsv: "Export CSV",
     exportReport: "Printable report",
@@ -388,11 +451,11 @@ export const en: Dict = {
     features: [
       {
         title: "Board",
-        text: "Your own columns, a limit on work in progress and changes others see at once.",
+        text: "Your own columns, a limit on work in progress, changes others see at once and notifications.",
       },
       {
         title: "Backlog",
-        text: "Order by dragging, search, and filter by priority and assignee.",
+        text: "Order by dragging, search, and filter by priority, label and assignee.",
       },
       {
         title: "Sprints",
@@ -400,7 +463,7 @@ export const en: Dict = {
       },
       {
         title: "Tasks",
-        text: "Keys such as SB-27, checklist, comments, priority, due date and assignee.",
+        text: "Keys such as SB-27, labels, attachments, checklist, comments, priority and due date.",
       },
       {
         title: "Testing between teams",
@@ -460,7 +523,7 @@ export const en: Dict = {
     security: [
       {
         title: "Your data stays with you",
-        text: "Everything is in your PostgreSQL database. The application sends nothing to outside services.",
+        text: "Everything, files included, is in your PostgreSQL database. Email goes only through a server you set up.",
       },
       {
         title: "Protected sign-in",
@@ -468,7 +531,7 @@ export const en: Dict = {
       },
       {
         title: "Passwords",
-        text: "Stored only as scrypt hashes, never in readable form.",
+        text: "Stored only as scrypt hashes. A password reset link works for one hour, once.",
       },
       {
         title: "Checks on the server",

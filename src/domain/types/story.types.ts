@@ -1,3 +1,4 @@
+import type { LabelDto } from "./label.types";
 import type { BugStatus, StoryType } from "./qa.types";
 
 export type StoryPriority = "low" | "medium" | "high";
@@ -30,6 +31,8 @@ export interface StoryDto {
   commentCount: number;
   taskCount: number;
   tasksDone: number;
+  attachmentCount: number;
+  labels: LabelDto[];
   /** ISO timestamp of the move into the Done column; NULL while unfinished. */
   completedAt: string | null;
   createdAt: string;

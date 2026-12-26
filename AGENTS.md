@@ -68,3 +68,6 @@ A change usually goes schema → repository → port → service → action → 
   once; renew it after every submit.
 - Used bot-check solutions, sign-in throttling and live updates live in memory:
   one application instance.
+- `/api/attachments` is left out of the proxy matcher, which would buffer the
+  upload; the routes check the session and the origin themselves.
+- A route that changes data calls `isSameOrigin`; server actions already check.

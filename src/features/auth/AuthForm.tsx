@@ -2,22 +2,26 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Button, Field, FormError, Input, Spinner } from "@/components/ui/controls";
+import { Field, FormError, Input } from "@/components/ui/controls";
 import { translateError } from "@/i18n/errors";
 import { useI18n } from "@/i18n/I18nProvider";
 import { loginAction, registerAction } from "@/lib/actions/auth.actions";
 import { Icon } from "@/components/ui/icons";
 import { BotCheck } from "./BotCheck";
+import { SubmitButton } from "./SubmitButton";
 import { useBotCheck } from "./use-bot-check";
 
 /** Sign-in and sign-up share the layout, error handling and invitation hand-off. */
-export function AuthForm({ mode, inviteToken, next, signupOpen, botCheck }: {
+export function AuthForm({ mode, inviteToken, next, signupOpen, botCheck, resetAvailable, passwordChanged }: {
   mode: "login" | "register";
   inviteToken?: string;
   /** Where to go after signing in. */
   next?: string;
   signupOpen: boolean;
   botCheck: boolean;
+  /** The server can send the reset email. */
+  resetAvailable?: boolean;
+  passwordChanged?: boolean;
 }) {
   const { dict, locale } = useI18n();
   const t = dict.auth;
@@ -62,6 +66,12 @@ export function AuthForm({ mode, inviteToken, next, signupOpen, botCheck }: {
         <h1 className="text-3xl font-semibold tracking-tight">{register ? t.registerTitle : t.loginTitle}</h1>
         <p className="mt-2 text-sm text-mute">{register ? t.registerSubtitle : t.loginSubtitle}</p>
       </div>
+      {passwordChanged && !error && (
+        <p role="status" className="flex items-center gap-2 rounded-[10px] border border-line bg-surf px-3 py-2 text-[13px]">
+          <Icon name="check" size={15} />
+          {t.passwordChanged}
+        </p>
+      )}
       <FormError message={error} />
       {register && (
         <div className="grid grid-cols-2 gap-3">
@@ -86,14 +96,16 @@ export function AuthForm({ mode, inviteToken, next, signupOpen, botCheck }: {
           required
         />
       </Field>
+      {!register && resetAvailable && (
+        <Link href="/forgot" className="-mt-2 flex items-center gap-1.5 self-end text-[13px] font-medium underline">
+          <Icon name="key" size={15} />
+          {t.forgotLink}
+        </Link>
+      )}
       {botCheck && <BotCheck status={check.status} onRetry={check.renew} />}
-      <Button type="submit" variant="primary" size="lg" disabled={loading} aria-busy={loading || undefined} className="w-full !justify-between !pr-1.5">
-        <span className="size-9" />
+      <SubmitButton icon={register ? "userPlus" : "arrow"} loading={loading}>
         {register ? t.registerButton : t.loginButton}
-        <span className="grid size-9 place-items-center rounded-lg bg-[#101112] text-[#c6ff3d]">
-          {loading ? <Spinner size={18} /> : <Icon name={register ? "userPlus" : "arrow"} size={20} />}
-        </span>
-      </Button>
+      </SubmitButton>
       <p className="text-center text-sm text-mute">
         {register ? t.haveAccount : canSignUp ? t.noAccount : null}{" "}
         {register ? (

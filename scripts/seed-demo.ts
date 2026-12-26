@@ -10,6 +10,9 @@ import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { boardService } from "../src/application/board.service";
+import { labelsService } from "../src/application/labels.service";
+import { notificationsService } from "../src/application/notifications.service";
+import type { LabelColor } from "../src/domain/types";
 import { projectsService } from "../src/application/projects.service";
 import { qaService } from "../src/application/qa.service";
 import { sprintsService } from "../src/application/sprints.service";
@@ -90,6 +93,21 @@ async function main() {
       await boardService.addComment(row.id, marko, "Proveriti i studente sa prenetim ispitima.");
     }
   }
+
+  const mark = async (name: string, color: LabelColor, ...titles: string[]) => {
+    const label = unwrap(await labelsService.create(pid, { name, color }));
+    for (const title of titles) {
+      const [row] = await db.select({ id: stories.id }).from(stories).where(eq(stories.title, title));
+      const current = unwrap(await boardService.getStory(row.id)).labels.map((item) => item.id);
+      unwrap(await labelsService.setForStory(pid, row.id, [...current, label.id]));
+    }
+  };
+  await mark("Ispiti", "violet", "Prijava ispita", "Pregled prijavljenih ispita", "Odjava ispita pre roka");
+  await mark("Email", "teal", "Potvrda prijave na email", "Obaveštenja o promeni termina");
+  await mark("Hitno", "red", "Prijava ispita");
+
+  const [first] = await db.select({ id: stories.id }).from(stories).where(eq(stories.title, "Prijava ispita"));
+  await notificationsService.commented({ id: first.id, projectId: pid }, { id: marko, name: "Marko Petrović" }, "Proveriti i studente sa prenetim ispitima.");
 
   // A second project that tests the first one.
   const { id: tester } = unwrap(await projectsService.create(marko, "Mobilna aplikacija"));

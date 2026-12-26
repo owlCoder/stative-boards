@@ -15,6 +15,7 @@ import type { StoryDto } from "@/domain/types";
 import { fmt } from "@/i18n/config";
 import { translateError } from "@/i18n/errors";
 import { useI18n } from "@/i18n/I18nProvider";
+import { LabelChip, LabelDot } from "@/features/labels/LabelChip";
 import { moveStoryAction, updateStoryFullAction } from "@/lib/actions/board.actions";
 import { NewStoryDialog } from "./NewStoryDialog";
 import { SortableStory } from "./SortableStory";
@@ -35,6 +36,7 @@ export function BacklogView({ stories: serverStories, ...context }: BoardContext
   const [query, setQuery] = useState("");
   const [priority, setPriority] = useState("");
   const [assignee, setAssignee] = useState("");
+  const [label, setLabel] = useState("");
   const f = dict.filters;
 
   const [stories, setStories] = useState(serverStories);
@@ -52,13 +54,15 @@ export function BacklogView({ stories: serverStories, ...context }: BoardContext
     (story) =>
       (!needle || `${story.key} ${story.title}`.toLocaleLowerCase().includes(needle)) &&
       (!priority || story.priority === priority) &&
+      (!label || story.labels.some((item) => item.id === label)) &&
       (!assignee || (assignee === "-" ? !story.assigneeId : story.assigneeId === assignee)),
   );
-  const filtering = Boolean(needle || priority || assignee);
+  const filtering = Boolean(needle || priority || assignee || label);
   const clearFilters = () => {
     setQuery("");
     setPriority("");
     setAssignee("");
+    setLabel("");
   };
   const targets = sprints.filter((sprint) => sprint.status !== "completed");
   const { selected, open, close } = useSelectedStory(stories);
@@ -139,6 +143,18 @@ export function BacklogView({ stories: serverStories, ...context }: BoardContext
               }),
             ]}
           />
+          {context.labels.length > 0 && (
+            <Select
+              label={dict.labels.filter}
+              value={label}
+              onChange={setLabel}
+              className="w-48"
+              options={[
+                { value: "", label: dict.labels.any, icon: <Icon name="tag" size={16} className="text-mute" /> },
+                ...context.labels.map((item) => ({ value: item.id, label: item.name, icon: <LabelDot color={item.color} size={10} /> })),
+              ]}
+            />
+          )}
           {filtering && <Button variant="ghost" icon="x" onClick={clearFilters}>{f.clear}</Button>}
         </div>
         <div className="mb-3 flex min-h-9 flex-wrap items-center gap-3">
@@ -173,6 +189,12 @@ export function BacklogView({ stories: serverStories, ...context }: BoardContext
                         <Mono className="hidden w-16 sm:inline">{story.key}</Mono>
                         <span className="min-w-0 flex-1 truncate text-sm">{story.title}</span>
                         {story.type === "bug" && <BugMark />}
+                        {story.labels.length > 0 && (
+                          <span className="hidden items-center gap-1 lg:flex">
+                            {story.labels.map((item) => <LabelChip key={item.id} label={item} />)}
+                          </span>
+                        )}
+                        {story.attachmentCount > 0 && <Icon name="paperclip" size={15} className="text-mute" />}
                         {story.sprintName && <Tag tone="violet">{story.sprintName}</Tag>}
                         {story.estimatedHours !== null && <Mono>{story.estimatedHours} h</Mono>}
                         <Priority level={story.priority} label={`${dict.story.priority}: ${dict.story[story.priority]}`} />

@@ -8,6 +8,7 @@ import {
 } from "@/domain/validation/story.schema";
 import { boardService } from "@/application/board.service";
 import { eventsService } from "@/application/events.service";
+import { notificationsService } from "@/application/notifications.service";
 import { requireProjectMember } from "@/lib/guards";
 import { ok, fail, type ActionResult } from "@/lib/action-result";
 import { runAction } from "../helpers";
@@ -71,6 +72,9 @@ export async function updateStoryFullAction(
     const result = await boardService.updateStoryFull(pid, story, { title, description }, details);
     if (!result.ok) return result;
     await eventsService.log(pid, user.id, "story_updated", title, story.id);
+    if (details.assigneeId && details.assigneeId !== story.assigneeId) {
+      await notificationsService.assigned(story, user, details.assigneeId);
+    }
     if (details.columnId !== story.columnId) {
       const label = await columnLabel(pid, details.columnId);
       await eventsService.log(pid, user.id, "story_moved", `${title} → ${label}`, story.id);
@@ -102,6 +106,7 @@ export async function assignStorySuggestionAction(
     const result = await boardService.assignStoryFromSuggestion(pid, sid, assigneeId, parsed.data);
     if (!result.ok) return result;
     await eventsService.log(pid, user.id, "story_updated", result.data, sid);
+    await notificationsService.assigned({ id: sid, projectId: pid }, user, assigneeId);
     revalidateBoard(pid);
     return ok(undefined);
   });

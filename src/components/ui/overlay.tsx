@@ -128,9 +128,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback<ShowToast>((message, ok) => setToast({ id: Date.now(), message, ok }), []);
 
   useEffect(() => {
-    if (!toast) return;
     // A manual popover lives in the top layer, so it stays visible above open dialogs.
     ref.current?.hidePopover();
+    // Without a message there is nothing to show, not an empty box.
+    if (!toast) return;
     ref.current?.showPopover();
     const timer = window.setTimeout(() => setToast(null), 4000);
     return () => window.clearTimeout(timer);

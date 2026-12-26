@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { nextMessage, startFakeSmtp } from "../fake-smtp";
 
 const run = Date.now();
 const owner = { first: "Jovana", last: "Nikolić", email: `jovana-${run}@example.com` };
@@ -177,6 +178,44 @@ test("a team plans and runs a sprint", async ({ page, browser }) => {
     await panel.getByRole("button", { name: "Pošalji" }).click();
     await expect(panel.getByText("Proveriti i starije izvoze.")).toBeVisible();
     await shot(page, "03-zadatak");
+  });
+
+  await test.step("labels the task and attaches a picture", async () => {
+    const panel = page.getByRole("dialog");
+    await panel.getByRole("button", { name: "Dodajte oznaku" }).click();
+    await page.getByLabel("Nova oznaka").fill("Uvoz");
+    await page.getByRole("button", { name: "Narandžasta" }).click();
+    await page.getByRole("button", { name: "Napravite i dodajte" }).click();
+    await expect(page.getByRole("checkbox", { name: "Uvoz", exact: true })).toHaveAttribute("aria-checked", "true");
+    await page.getByLabel("Nova oznaka").fill("Važno");
+    await page.getByRole("button", { name: "Napravite i dodajte" }).click();
+    await expect(page.getByRole("checkbox", { name: "Važno" })).toHaveAttribute("aria-checked", "true");
+    await shot(page, "19-oznake");
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeVisible();
+
+    const picture = await page.screenshot({ clip: { x: 0, y: 0, width: 420, height: 280 } });
+    await panel.locator('input[type="file"]').setInputFiles([
+      { name: "snimak ekrana.png", mimeType: "image/png", buffer: picture },
+      { name: "beleške.txt", mimeType: "text/plain", buffer: Buffer.from("Provera priloga.") },
+    ]);
+    await expect(panel.getByRole("link", { name: "Preuzmi: snimak ekrana.png" })).toBeVisible();
+    await expect(panel.getByRole("link", { name: "Preuzmi: beleške.txt" })).toBeVisible();
+    await expect(panel.getByRole("list").filter({ hasText: "beleške.txt" }).locator("img")).toHaveJSProperty("complete", true);
+    await panel.getByRole("link", { name: "Preuzmi: beleške.txt" }).scrollIntoViewIfNeeded();
+    await shot(page, "20-prilozi");
+
+    // Files are private, and another site cannot upload with the visitor's session.
+    const href = (await panel.getByRole("link", { name: "Preuzmi: beleške.txt" }).getAttribute("href"))!;
+    const mine = await page.request.get(href);
+    expect(mine.status()).toBe(200);
+    expect(mine.headers()["content-disposition"]).toContain("attachment");
+    expect(await mine.text()).toBe("Provera priloga.");
+    const anonymous = await secondUser(browser);
+    expect((await anonymous.request.get(href)).status()).toBe(404);
+    await anonymous.context().close();
+    const forged = await page.request.post("/api/attachments", { headers: { origin: "http://evil.example" }, multipart: { projectId: "x", storyId: "x" } });
+    expect(forged.status()).toBe(403);
     await panel.getByRole("button", { name: "Zatvori" }).click();
     await shot(page, "04-tabla");
   });
@@ -202,7 +241,24 @@ test("a team plans and runs a sprint", async ({ page, browser }) => {
     await expect(other.getByRole("button", { name: "Novi zadatak" })).toHaveCount(0);
     await card(other, "Uvoz projekta").click();
     await expect(other.getByRole("dialog").getByLabel("Zadužena osoba")).toBeDisabled();
+    await expect(other.getByRole("dialog").getByRole("link", { name: "Preuzmi: beleške.txt" })).toBeVisible();
+    await expect(other.getByRole("dialog").locator('input[type="file"]')).toHaveCount(0);
+    await other.getByRole("dialog").getByLabel("Napišite komentar").fill("Na slici se ne vidi dugme za uvoz.");
+    await other.getByRole("dialog").getByRole("button", { name: "Pošalji" }).click();
+    await expect(other.getByRole("dialog").getByText("Na slici se ne vidi dugme za uvoz.")).toBeVisible();
     await other.getByRole("dialog").getByRole("button", { name: "Zatvori" }).click();
+  });
+
+  await test.step("the owner is told about the comment", async () => {
+    const link = page.getByRole("link", { name: /^Obaveštenja/ });
+    await link.click();
+    await expect(page.getByRole("heading", { name: "Obaveštenja", level: 1 })).toBeVisible();
+    await expect(link).toContainText("Nepročitanih: 1");
+    await shot(page, "21-obavestenja");
+    await page.getByRole("button", { name: /Marko Petrović piše komentar/ }).click();
+    await expect(page.getByRole("dialog").getByText("Na slici se ne vidi dugme za uvoz.")).toBeVisible();
+    await expect(link).not.toContainText("Nepročitanih");
+    await page.getByRole("dialog").getByRole("button", { name: "Zatvori" }).click();
   });
 
   await test.step("changes reach the other browser without a reload", async () => {
@@ -342,6 +398,27 @@ test("a team plans and runs a sprint", async ({ page, browser }) => {
     await expect(page.getByText("Završen", { exact: true })).toBeVisible();
     await expect(page.getByText("Retrospektiva")).toBeVisible();
     await shot(page, "12-sprintovi");
+  });
+
+  await test.step("a forgotten password is replaced by email", async () => {
+    const smtp = await startFakeSmtp(Number(process.env.SMTP_PORT ?? 2525));
+    await other.getByRole("button", { name: "Odjava" }).click();
+    await other.getByRole("link", { name: "Zaboravili ste lozinku?" }).click();
+    await expect(other.getByRole("heading", { name: "Nova lozinka" })).toBeVisible();
+    await other.getByLabel("Email adresa").fill(guest.email);
+    await shot(other, "22-zaboravljena-lozinka");
+    await other.getByRole("button", { name: "Pošaljite link" }).click();
+    await expect(other.locator('p[role="status"]')).toContainText("poslali smo link");
+    const link = /http:\/\/localhost:\d+\/reset\?token=[A-Za-z0-9_-]+/.exec(await nextMessage(smtp, 1))![0];
+    await other.goto(link);
+    await other.getByLabel(/^Nova lozinka/).fill("potpuno-nova-lozinka");
+    await other.getByRole("button", { name: "Sačuvajte lozinku" }).click();
+    await expect(other.locator('p[role="status"]')).toContainText("Lozinka je promenjena");
+    await other.getByLabel("Email adresa").fill(guest.email);
+    await other.getByLabel(/^Lozinka/).fill("potpuno-nova-lozinka");
+    await other.getByRole("button", { name: "Prijavite se" }).click();
+    await expect(other.getByRole("heading", { name: "Projekti", level: 1 })).toBeVisible();
+    await smtp.close();
   });
 
   expect(errors).toEqual([]);

@@ -6,10 +6,12 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } fr
  * A floating box under (or above) its anchor, in the browser's top layer so that
  * it is never clipped by a panel and works inside modal dialogs.
  */
-export function Popover({ anchor, onClose, matchWidth, className, children }: {
+export function Popover({ anchor, onClose, matchWidth, keepOnTab, className, children }: {
   anchor: RefObject<HTMLElement | null>;
   onClose: () => void;
   matchWidth?: boolean;
+  /** For a box with several controls, where Tab moves between them. */
+  keepOnTab?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -68,7 +70,7 @@ export function Popover({ anchor, onClose, matchWidth, className, children }: {
       ref={ref}
       popover="manual"
       onKeyDown={(event) => {
-        if (event.key === "Tab") close.current();
+        if (event.key === "Tab" && !keepOnTab) close.current();
       }}
       className={`fixed inset-auto m-0 rounded-xl border border-line bg-raise p-1 text-ink shadow-pop ${className ?? ""}`}
     >

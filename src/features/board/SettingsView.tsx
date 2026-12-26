@@ -10,7 +10,7 @@ import { ConfirmDialog, useToast } from "@/components/ui/overlay";
 import { Select } from "@/components/ui/select";
 import { useAction } from "@/components/ui/use-action";
 import { PROJECT_ROLES, type ProjectRole } from "@/domain/services/project-roles";
-import { fullName, type BoardColumnDto, type ProjectDto, type ProjectMemberDto } from "@/domain/types";
+import { fullName, type BoardColumnDto, type LabelDto, type ProjectDto, type ProjectMemberDto } from "@/domain/types";
 import { fmt } from "@/i18n/config";
 import { translateError } from "@/i18n/errors";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -29,12 +29,14 @@ import {
   setProjectRepoAction,
   softDeleteProjectAction,
 } from "@/lib/actions/projects.actions";
+import { LabelSettings } from "@/features/labels/LabelSettings";
 import { downloadProjectExport, type ProjectExportFormat } from "./board/export/project-export";
 
 interface SettingsViewProps {
   project: ProjectDto;
   members: ProjectMemberDto[];
   columns: BoardColumnDto[];
+  labels: LabelDto[];
   currentUserId: string;
   canManage: boolean;
 }
@@ -362,6 +364,7 @@ export function SettingsView(props: SettingsViewProps) {
       <div className="flex min-w-0 flex-col gap-4">
         <People {...props} />
         <Columns {...props} />
+        <LabelSettings projectId={props.project.id} labels={props.labels} />
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <Links {...props} />

@@ -1,6 +1,7 @@
 import type { ProjectDto, ProjectExportData } from "@/domain/types";
 import { boardRepo } from "@/infrastructure/repositories/board.repo";
 import { eventsRepo } from "@/infrastructure/repositories/events.repo";
+import { labelsRepo } from "@/infrastructure/repositories/labels.repo";
 import { projectsRepo } from "@/infrastructure/repositories/projects.repo";
 import { sprintsRepo } from "@/infrastructure/repositories/sprints.repo";
 
@@ -9,12 +10,14 @@ export const projectExportService = {
     const projectCreatedAt = await projectsRepo.createdAt(project.id);
     if (!projectCreatedAt) throw new Error("Datum kreiranja projekta nije pronađen");
 
-    const [members, columns, sprints, stories, activities] = await Promise.all([
+    const [members, columns, sprints, stories, activities, labels, storyLabels] = await Promise.all([
       projectsRepo.membersForExport(project.id),
       boardRepo.columns(project.id),
       sprintsRepo.listForExport(project.id),
       boardRepo.storiesForExport(project.id),
       eventsRepo.listForExport(project.id),
+      labelsRepo.list(project.id),
+      labelsRepo.links(project.id),
     ]);
 
     const storyIds = stories.map((story) => story.id);
@@ -43,6 +46,8 @@ export const projectExportService = {
       comments,
       retrospectives,
       activities,
+      labels,
+      storyLabels,
     };
   },
 };

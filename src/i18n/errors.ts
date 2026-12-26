@@ -3,6 +3,19 @@ import { toCyrillic } from "./cyrillic";
 
 /** Server messages are written in Serbian; this is their English wording. */
 const EN: Record<string, string> = {
+  "Naziv oznake je obavezan": "A label name is required",
+  "Naziv oznake je predugačak": "The label name is too long",
+  "Najviše 10 oznaka po zadatku": "A task can have at most 10 labels",
+  "Oznaka sa tim nazivom već postoji": "A label with that name already exists",
+  "Projekat može imati najviše 30 oznaka": "A project can have at most 30 labels",
+  "Oznaka ne postoji": "The label does not exist",
+  "Datoteka je prazna": "The file is empty",
+  "Datoteka je veća od 10 MB": "The file is larger than 10 MB",
+  "Zadatak može imati najviše 20 priloga": "A task can have at most 20 attachments",
+  "Prilog ne postoji": "The attachment does not exist",
+  "Možete brisati samo svoje priloge": "You can delete only your own attachments",
+  "Slanje emaila nije podešeno na ovom serveru": "This server is not set up to send email",
+  "Link za promenu lozinke nije važeći ili je istekao": "The password link is not valid or has expired",
   "Provera protiv botova nije uspela. Pokušajte ponovo.": "The bot check failed. Please try again.",
   "Link za testiranje nije važeći ili je već iskorišćen": "This testing link is not valid or was already used",
   "Opišite kako se greška ponavlja": "Describe how the bug happens",

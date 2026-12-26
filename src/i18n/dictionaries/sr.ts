@@ -37,6 +37,7 @@ export const sr = {
   nav: {
     projects: "Projekti",
     myWork: "Moji zadaci",
+    notifications: "Obaveštenja",
     trash: "Korpa",
     account: "Nalog",
     about: "O softveru",
@@ -76,6 +77,19 @@ export const sr = {
     haveAccount: "Već imate nalog?",
     signupClosed: "Registracija je zatvorena. Zatražite pozivni link od administratora projekta.",
     sourceCode: "Izvorni kod",
+    forgotLink: "Zaboravili ste lozinku?",
+    forgotTitle: "Nova lozinka",
+    forgotSubtitle: "Unesite email adresu naloga. Poslaćemo vam link za postavljanje nove lozinke.",
+    forgotUnavailable: "Na ovom serveru nije podešeno slanje emaila. Za novu lozinku obratite se osobi koja ga održava.",
+    forgotButton: "Pošaljite link",
+    forgotSent: "Ako nalog sa tom adresom postoji, poslali smo link koji važi jedan sat. Proverite i neželjenu poštu.",
+    backToLogin: "Nazad na prijavu",
+    resetTitle: "Postavljanje lozinke",
+    resetSubtitle: "Posle izmene bićete odjavljeni na svim uređajima.",
+    newPassword: "Nova lozinka",
+    resetButton: "Sačuvajte lozinku",
+    newLink: "Zatražite novi link",
+    passwordChanged: "Lozinka je promenjena. Prijavite se novom lozinkom.",
     botCheck: {
       title: "Provera protiv botova",
       working: "Provera je u toku…",
@@ -104,7 +118,7 @@ export const sr = {
     title: "Projekti",
     newProject: "Novi projekat",
     name: "Naziv projekta",
-    keyHint: "Zadaci će nositi oznake {key}-1, {key}-2 …",
+    keyHint: "Zadaci će nositi ključeve {key}-1, {key}-2 …",
     importProject: "Uvoz projekta",
     emptyTitle: "Još nemate nijedan projekat",
     emptyMessage: "Kreirajte projekat ili uvezite postojeći iz JSON datoteke.",
@@ -178,6 +192,55 @@ export const sr = {
     deleteMessage: "Zadatak {key} i njegovi komentari biće trajno obrisani.",
     move: "Premesti",
   },
+  labels: {
+    title: "Oznake",
+    hint: "Kratke oznake po kojima se zadaci prepoznaju i filtriraju.",
+    choose: "Dodajte oznaku",
+    none: "Projekat još nema oznake.",
+    newName: "Nova oznaka",
+    name: "Naziv oznake",
+    color: "Boja",
+    create: "Napravite i dodajte",
+    filter: "Oznaka",
+    any: "Sve oznake",
+    deleteTitle: "Brisanje oznake",
+    deleteMessage: "Oznaka „{name}“ biće uklonjena sa svih zadataka.",
+    colors: {
+      violet: "Ljubičasta",
+      blue: "Plava",
+      teal: "Tirkizna",
+      green: "Zelena",
+      yellow: "Žuta",
+      orange: "Narandžasta",
+      red: "Crvena",
+      gray: "Siva",
+    },
+  },
+  attachments: {
+    title: "Prilozi",
+    add: "Dodajte datoteke ili ih prevucite ovde",
+    uploading: "Otpremanje: {name}",
+    limit: "Do 10 MB po datoteci, najviše 20 po zadatku.",
+    download: "Preuzmi",
+    none: "Nema priloga.",
+  },
+  notifications: {
+    title: "Obaveštenja",
+    assigned: "vam dodeljuje zadatak",
+    commented: "piše komentar na zadatku",
+    markAll: "Označi sve kao pročitano",
+    unread: "Nepročitanih: {count}",
+    emptyTitle: "Nema obaveštenja",
+    emptyMessage: "Ovde stiže kada vam neko dodeli zadatak ili napiše komentar na zadatku u kome učestvujete.",
+  },
+  resetMail: {
+    subject: "Nova lozinka za Stative Boards",
+    greeting: "Poštovani {name},",
+    intro: "Zatražena je nova lozinka za vaš nalog. Postavite je preko ovog linka:",
+    button: "Postavite novu lozinku",
+    expires: "Link važi jedan sat i može se iskoristiti jednom.",
+    ignore: "Ako niste vi tražili izmenu, zanemarite ovu poruku. Lozinka ostaje ista.",
+  },
   backlog: {
     title: "Backlog",
     emptyTitle: "Backlog je prazan",
@@ -246,7 +309,7 @@ export const sr = {
     repo: "GitHub repozitorijum",
     repoHint: "Na primer https://github.com/vlasnik/repo",
     export: "Izvoz",
-    exportHint: "Kompletan projekat za arhivu ili prenos na drugu instalaciju.",
+    exportHint: "Projekat za arhivu ili prenos na drugu instalaciju. Priloženi fajlovi nisu deo izvoza.",
     exportJson: "Izvezi JSON",
     exportCsv: "Izvezi CSV",
     exportReport: "Izveštaj za štampu",
@@ -340,7 +403,7 @@ export const sr = {
   search: {
     title: "Pretraga",
     button: "Pretražite",
-    placeholder: "Naziv projekta, zadatka ili oznaka",
+    placeholder: "Naziv projekta, zadatka ili ključ",
     projects: "Projekti",
     tasks: "Zadaci",
     pages: "Stranice",
@@ -387,11 +450,11 @@ export const sr = {
     features: [
       {
         title: "Tabla",
-        text: "Sopstvene kolone, ograničenje broja zadataka u radu i izmene koje drugi vide odmah.",
+        text: "Sopstvene kolone, ograničenje broja zadataka u radu, izmene koje drugi vide odmah i obaveštenja.",
       },
       {
         title: "Backlog",
-        text: "Redosled prevlačenjem, pretraga i filteri po prioritetu i zaduženoj osobi.",
+        text: "Redosled prevlačenjem, pretraga i filteri po prioritetu, oznaci i zaduženoj osobi.",
       },
       {
         title: "Sprintovi",
@@ -399,7 +462,7 @@ export const sr = {
       },
       {
         title: "Zadaci",
-        text: "Oznake kao SB-27, koraci, komentari, prioritet, rok i zadužena osoba.",
+        text: "Ključevi kao SB-27, oznake, prilozi, koraci, komentari, prioritet i rok.",
       },
       {
         title: "Testiranje između timova",
@@ -422,7 +485,7 @@ export const sr = {
     steps: [
       {
         title: "Napravite projekat",
-        text: "Dobija četiri početne kolone i oznaku po kojoj se broje zadaci.",
+        text: "Dobija četiri početne kolone i ključ po kome se broje zadaci.",
       },
       {
         title: "Pozovite tim",
@@ -459,7 +522,7 @@ export const sr = {
     security: [
       {
         title: "Podaci ostaju kod vas",
-        text: "Sve je u vašoj PostgreSQL bazi. Aplikacija ne šalje podatke spoljnim servisima.",
+        text: "Sve, i prilozi, u vašoj je PostgreSQL bazi. Email ide samo preko servera koji sami podesite.",
       },
       {
         title: "Zaštita prijave",
@@ -467,7 +530,7 @@ export const sr = {
       },
       {
         title: "Lozinke",
-        text: "Čuvaju se samo kao scrypt otisci, a ne u čitljivom obliku.",
+        text: "Čuvaju se samo kao scrypt otisci. Link za novu lozinku važi jedan sat i jednom.",
       },
       {
         title: "Prava na serveru",

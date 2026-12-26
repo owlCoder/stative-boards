@@ -8,6 +8,8 @@ import { Button, ButtonLink, EmptyState, IconButton, Input, Segmented } from "@/
 import { AvatarStack, Mono, StateGlyph } from "@/components/ui/display";
 import { Icon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/overlay";
+import { Select } from "@/components/ui/select";
+import { LabelDot } from "@/features/labels/LabelChip";
 import { columnFraction, storyFraction } from "@/domain/services/story-state";
 import { fullName, type BoardColumnWithStories, type StoryDto, type StoryTaskDto } from "@/domain/types";
 import { fmt } from "@/i18n/config";
@@ -100,15 +102,17 @@ export function BoardView({ columns: serverColumns, steps, today, ...context }: 
   const [dragged, setDragged] = useState<StoryDto | null>(null);
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<"all" | "mine">("all");
+  const [label, setLabel] = useState("");
   const [phoneColumn, setPhoneColumn] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
 
   const stories = columns.flatMap((column) => column.stories);
   const { selected, open, close } = useSelectedStory(stories);
   const needle = query.trim().toLowerCase();
-  const filtered = needle !== "" || scope === "mine";
+  const filtered = needle !== "" || scope === "mine" || label !== "";
   const matches = (story: StoryDto) =>
     (scope === "all" || story.assigneeId === currentUserId) &&
+    (label === "" || story.labels.some((item) => item.id === label)) &&
     (needle === "" || `${story.key} ${story.title} ${story.assigneeName ?? ""}`.toLowerCase().includes(needle));
   // A filtered list has no meaningful drop position.
   const dragDisabled = !canEdit || filtered;
@@ -192,6 +196,18 @@ export function BoardView({ columns: serverColumns, steps, today, ...context }: 
             { value: "mine", label: t.onlyMine, icon: "user" },
           ]}
         />
+        {context.labels.length > 0 && (
+          <Select
+            label={dict.labels.filter}
+            value={label}
+            onChange={setLabel}
+            className="w-48"
+            options={[
+              { value: "", label: dict.labels.any, icon: <Icon name="tag" size={16} className="text-mute" /> },
+              ...context.labels.map((item) => ({ value: item.id, label: item.name, icon: <LabelDot color={item.color} size={10} /> })),
+            ]}
+          />
+        )}
         <span className="ml-auto flex items-center gap-3">
           <AvatarStack names={members.map(fullName)} />
           {canEdit && (

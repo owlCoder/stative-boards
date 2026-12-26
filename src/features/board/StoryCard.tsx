@@ -4,6 +4,7 @@ import { Avatar, Mono, Priority, StateGlyph } from "@/components/ui/display";
 import { Icon } from "@/components/ui/icons";
 import type { StoryDto, StoryTaskDto } from "@/domain/types";
 import { useI18n } from "@/i18n/I18nProvider";
+import { LabelChip } from "@/features/labels/LabelChip";
 
 interface StoryCardProps {
   story: StoryDto;
@@ -66,6 +67,11 @@ export function StoryCard({ story, fraction, steps, compact }: StoryCardProps) {
         <span className="ml-auto">{priority}</span>
       </div>
       <h3 className={`leading-snug font-medium ${detailed ? "text-[15px]" : "text-[13.5px]"}`}>{story.title}</h3>
+      {story.labels.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {story.labels.map((label) => <LabelChip key={label.id} label={label} />)}
+        </div>
+      )}
       {detailed && (
         <>
           <div className="flex gap-0.5">
@@ -87,6 +93,12 @@ export function StoryCard({ story, fraction, steps, compact }: StoryCardProps) {
           <span className="flex items-center gap-1">
             <Icon name="check" size={15} />
             <Mono>{story.tasksDone}/{story.taskCount}</Mono>
+          </span>
+        )}
+        {story.attachmentCount > 0 && (
+          <span className="flex items-center gap-1">
+            <Icon name="paperclip" size={15} />
+            <Mono>{story.attachmentCount}</Mono>
           </span>
         )}
         <span className="ml-auto flex items-center gap-2">

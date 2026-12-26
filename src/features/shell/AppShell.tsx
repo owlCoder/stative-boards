@@ -7,14 +7,16 @@ import { Avatar, StateGlyph } from "@/components/ui/display";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { Brand } from "@/components/ui/logo";
 import type { ProjectDto } from "@/domain/types";
+import { fmt } from "@/i18n/config";
 import { useI18n } from "@/i18n/I18nProvider";
 import { logoutAction } from "@/lib/actions/auth.actions";
 import { SearchPalette } from "./SearchPalette";
+import { useUnread } from "./use-unread";
 
 const progress = (project: ProjectDto) =>
   project.storyCount ? (project.doneCount ?? 0) / project.storyCount : 0;
 
-function SideLink({ href, active, icon, children }: { href: string; active: boolean; icon: ReactNode; children: ReactNode }) {
+function SideLink({ href, active, icon, badge, children }: { href: string; active: boolean; icon: ReactNode; badge?: ReactNode; children: ReactNode }) {
   return (
     <Link
       href={href}
@@ -23,12 +25,14 @@ function SideLink({ href, active, icon, children }: { href: string; active: bool
     >
       {icon}
       <span className="truncate">{children}</span>
+      {badge}
     </Link>
   );
 }
 
-export function AppShell({ userName, projects, children }: {
+export function AppShell({ userName, projects, unreadCount, children }: {
   userName: string;
+  unreadCount: number;
   projects: ProjectDto[];
   children: ReactNode;
 }) {
@@ -36,6 +40,7 @@ export function AppShell({ userName, projects, children }: {
   const t = dict.nav;
   const pathname = usePathname();
   const [searching, setSearching] = useState(false);
+  const unread = useUnread(unreadCount, pathname);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
@@ -50,11 +55,13 @@ export function AppShell({ userName, projects, children }: {
   const main: { href: string; label: string; icon: IconName; active: boolean }[] = [
     { href: "/", label: t.projects, icon: "folder", active: pathname === "/" },
     { href: "/my-work", label: t.myWork, icon: "check", active: pathname === "/my-work" },
+    { href: "/notifications", label: t.notifications, icon: "bell", active: pathname === "/notifications" },
     { href: "/trash", label: t.trash, icon: "trash", active: pathname === "/trash" },
   ];
   const phone = [
     { ...main[0], active: isHome },
     main[1],
+    main[2],
     { href: "/account", label: t.account, icon: "user" as const, active: pathname === "/account" || pathname === "/about" },
   ];
 
@@ -76,7 +83,18 @@ export function AppShell({ userName, projects, children }: {
 
         <nav aria-label={t.main} className="flex flex-col gap-0.5">
           {main.map((item) => (
-            <SideLink key={item.href} href={item.href} active={item.active} icon={<Icon name={item.icon} className="text-mute" />}>
+            <SideLink
+              key={item.href}
+              href={item.href}
+              active={item.active}
+              icon={<Icon name={item.icon} className="text-mute" />}
+              badge={item.icon === "bell" && unread > 0 && (
+                <span className="ml-auto min-w-5 rounded-full bg-lime px-1.5 text-center text-[11px] leading-5 font-bold text-[#101112]">
+                  <span aria-hidden="true">{unread > 99 ? "99+" : unread}</span>
+                  <span className="sr-only">{fmt(dict.notifications.unread, { count: unread })}</span>
+                </span>
+              )}
+            >
               {item.label}
             </SideLink>
           ))}
@@ -129,12 +147,13 @@ export function AppShell({ userName, projects, children }: {
             href={item.href}
             aria-label={item.label}
             aria-current={item.active ? "page" : undefined}
-            className={`flex h-11 w-16 items-center justify-center rounded-[14px] ${item.active ? "bg-lime text-[#101112]" : "text-app"}`}
+            className={`relative flex h-11 w-14 items-center justify-center rounded-[14px] ${item.active ? "bg-lime text-[#101112]" : "text-app"}`}
           >
             <Icon name={item.icon} size={21} />
+            {item.icon === "bell" && unread > 0 && <span className="absolute top-2 right-3.5 size-2.5 rounded-full bg-lime ring-2 ring-ink" />}
           </Link>
         ))}
-        <button type="button" aria-label={dict.search.button} onClick={() => setSearching(true)} className="flex h-11 w-16 items-center justify-center rounded-[14px] text-app">
+        <button type="button" aria-label={dict.search.button} onClick={() => setSearching(true)} className="flex h-11 w-14 items-center justify-center rounded-[14px] text-app">
           <Icon name="search" size={21} />
         </button>
       </nav>

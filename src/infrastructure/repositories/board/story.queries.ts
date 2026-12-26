@@ -2,8 +2,11 @@ import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/infrastructure/db/client";
 import {
+  attachments,
   boardColumns,
   comments,
+  labels,
+  storyLabels,
   sprints,
   stories,
   storyTasks,
@@ -18,6 +21,7 @@ import type {
   ProjectExportComment,
   ProjectExportStory,
   ProjectExportTask,
+  LabelDto,
   StoryDto,
 } from "@/domain/types";
 import { getColumns } from "./column.queries";
@@ -51,6 +55,9 @@ export const storyColumns = {
   severity: stories.severity,
   bugStatus: stories.bugStatus,
   dueDate: stories.dueDate,
+  // Written out by hand: a bare "id" would be ambiguous inside the subqueries.
+  attachmentCount: sql<number>`(select count(*) from ${attachments} a where a.story_id = ${stories}.id)`.mapWith(Number),
+  labels: sql<LabelDto[]>`coalesce((select json_agg(json_build_object('id', l.id, 'name', l.name, 'color', l.color) order by lower(l.name)) from ${storyLabels} sl join ${labels} l on l.id = sl.label_id where sl.story_id = ${stories}.id), '[]'::json)`,
   completedAt: sql<string | null>`to_char(${stories.completedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`,
   commentCount: sql<number>`(select count(*) from ${comments} where ${comments.storyId} = ${stories.id})`.mapWith(Number),
   taskCount: sql<number>`(select count(*) from ${storyTasks} where ${storyTasks.storyId} = ${stories.id})`.mapWith(Number),

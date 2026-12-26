@@ -3,12 +3,14 @@ import type { ProjectImportData } from "@/domain/validation/project-import.schem
 import {
   boardColumns,
   comments,
+  labels,
   projectEvents,
   projectMembers,
   projects,
   sprintRetroItems,
   sprints,
   stories,
+  storyLabels,
   storyTasks,
 } from "@/infrastructure/db/schema";
 import { db } from "@/infrastructure/db/client";
@@ -46,6 +48,7 @@ export async function insertImportedProject(
   const commentIds = new Map(data.comments.map((item) => [item.id, crypto.randomUUID()]));
   const retroIds = new Map(data.retrospectives.map((item) => [item.id, crypto.randomUUID()]));
   const activityIds = new Map(data.activities.map((item) => [item.id, crypto.randomUUID()]));
+  const labelIds = new Map(data.labels.map((item) => [item.id, crypto.randomUUID()]));
   // Only the importer is linked to an account; everyone else stays a name on
   // their stories and comments and can be invited afterwards.
   const self = data.members.find((member) => member.email.toLowerCase() === importer.email.toLowerCase());
@@ -181,6 +184,22 @@ export async function insertImportedProject(
     }));
     await insertInBatches(importedActivities, async (batch) => {
       await tx.insert(projectEvents).values(batch);
+    });
+    const importedLabels = data.labels.map((label) => ({
+      id: labelIds.get(label.id)!,
+      projectId,
+      name: label.name,
+      color: label.color,
+    }));
+    await insertInBatches(importedLabels, async (batch) => {
+      await tx.insert(labels).values(batch);
+    });
+    const importedLinks = data.storyLabels.map((link) => ({
+      storyId: storyIds.get(link.storyId)!,
+      labelId: labelIds.get(link.labelId)!,
+    }));
+    await insertInBatches(importedLinks, async (batch) => {
+      await tx.insert(storyLabels).values(batch);
     });
     await syncCompletedAt(tx, projectId);
     return { status: "imported", projectId };

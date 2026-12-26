@@ -75,6 +75,12 @@ export function createProjectCsvFiles(data: ProjectExportData): Record<string, s
       { key: "authorEmail", header: "author_email" }, { key: "category", header: "category" },
       { key: "body", header: "body" }, { key: "createdAt", header: "created_at" },
     ]),
+    "labels.csv": createCsv(data.labels, [
+      { key: "id", header: "label_id" }, { key: "name", header: "name" }, { key: "color", header: "color" },
+    ]),
+    "story-labels.csv": createCsv(data.storyLabels, [
+      { key: "storyId", header: "story_id" }, { key: "labelId", header: "label_id" },
+    ]),
     "activities.csv": createCsv(data.activities, [
       { key: "id", header: "activity_id" }, { key: "projectId", header: "project_id" },
       { key: "actorId", header: "actor_id" }, { key: "actorName", header: "actor_name" },

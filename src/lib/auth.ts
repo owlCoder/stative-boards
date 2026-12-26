@@ -1,8 +1,10 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { eq } from "drizzle-orm";
 import { db } from "@/infrastructure/db/client";
 import { accounts, sessions, users, verifications } from "@/infrastructure/db/schema";
+import { sendPasswordResetMail } from "@/lib/password-mail";
 
 /** Set ALLOW_SIGNUP=false to close registration; invitation links keep working. */
 export const signupAllowed = () => process.env.ALLOW_SIGNUP !== "false";
@@ -18,7 +20,20 @@ export const auth = betterAuth({
     provider: "pg",
     schema: { user: users, session: sessions, account: accounts, verification: verifications },
   }),
-  emailAndPassword: { enabled: true, minPasswordLength: 8, maxPasswordLength: 128 },
+  emailAndPassword: {
+    enabled: true,
+    minPasswordLength: 8,
+    maxPasswordLength: 128,
+    sendResetPassword: ({ user, token }) => sendPasswordResetMail(user.email, user.name, token),
+    resetPasswordTokenExpiresIn: 60 * 60,
+    revokeSessionsOnPasswordReset: true,
+    // Any other link still in the mailbox stops working too.
+    onPasswordReset: async ({ user }) => {
+      await db.delete(verifications).where(eq(verifications.value, user.id));
+    },
+  },
+  // A copy of the database must not contain usable reset links.
+  verification: { storeIdentifier: "hashed" },
   user: {
     additionalFields: {
       firstName: { type: "string", required: true },

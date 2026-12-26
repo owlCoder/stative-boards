@@ -5,7 +5,7 @@
  */
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../src/infrastructure/db/client";
-import { projectMembers, projects, stories, users } from "../src/infrastructure/db/schema";
+import { projectMembers, projects, sessions, stories, users, verifications } from "../src/infrastructure/db/schema";
 import { boardService } from "../src/application/board.service";
 import { projectsService } from "../src/application/projects.service";
 import { sprintsService } from "../src/application/sprints.service";
@@ -18,6 +18,10 @@ import { projectImportService } from "../src/application/project-import.service"
 import { projectImportRelationshipError, projectImportSchema } from "../src/domain/validation/project-import.schema";
 import { auth } from "../src/lib/auth";
 import type { ActionResult } from "../src/lib/action-result";
+import { labelsService } from "../src/application/labels.service";
+import { attachmentsService } from "../src/application/attachments.service";
+import { notificationsService } from "../src/application/notifications.service";
+import { nextMessage, startFakeSmtp } from "./fake-smtp";
 
 const RUN_ID = Date.now();
 let failures = 0;
@@ -244,7 +248,7 @@ async function main() {
       (await sprintsService.getSprint(wrongSprint.id)).ok);
     const restoredSprint = unwrap(await sprintsService.getSprint(wrongSprint.id));
     check("undo preserves sprint and stories", restoredSprint.status === "planned" &&
-      (await sprintsService.getStoriesBySprints([wrongSprint.id]))[wrongSprint.id]?.length === sprintStoriesBefore.length);
+      ((await sprintsService.getStoriesBySprints([wrongSprint.id]))[wrongSprint.id]?.length ?? 0) === sprintStoriesBefore.length);
     check("undo twice is rejected", !(await sprintsService.undoStart(pid, wrongSprint.id)).ok);
     check("completed sprint cannot be undone", !(await sprintsService.undoStart(pid, s1.id)).ok);
     check("intended sprint starts after undo", (await sprintsService.setStatus(pid, intendedSprint.id, "active")).ok);
@@ -378,6 +382,89 @@ async function main() {
     check("a closed session takes no reports", !(await qaService.report(foreign.id, session.id, other.id, bug, day)).ok);
     unwrap(await qaService.remove(pid, session.id));
     check("deleting the session keeps the bug", unwrap(await boardService.getStory(report.id)).type === "bug");
+
+    console.log("\nLabels:");
+    const red = unwrap(await labelsService.create(counted.id, { name: "Hitno", color: "red" }));
+    check("a label name is unique within the project, whatever the case", !(await labelsService.create(counted.id, { name: "hitno", color: "blue" })).ok);
+    const other1 = unwrap(await labelsService.create(foreign.id, { name: "Tuđa", color: "blue" }));
+    const [marked] = await boardService.getBacklog(counted.id);
+    check("a foreign label cannot be attached", !(await labelsService.setForStory(counted.id, marked.id, [other1.id])).ok);
+    check("a foreign task cannot be labelled", !(await labelsService.setForStory(foreign.id, marked.id, [other1.id])).ok);
+    unwrap(await labelsService.setForStory(counted.id, marked.id, [red.id, red.id]));
+    const labelled = unwrap(await boardService.getStory(marked.id));
+    check("the task carries its label once", labelled.labels.length === 1 && labelled.labels[0].name === "Hitno" && labelled.labels[0].color === "red", labelled.labels);
+
+    console.log("\nAttachments:");
+    const uploader = { id: owner.id, name: "Ana Test" };
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    unwrap(await attachmentsService.add(counted.id, marked.id, uploader, { name: "../../ekran.png", data: png }));
+    unwrap(await attachmentsService.add(counted.id, marked.id, uploader, { name: "stranica.png", data: Buffer.from("<script>alert(1)</script>") }));
+    const files = await attachmentsService.list(marked.id);
+    const picture = files.find((file) => file.fileName === "ekran.png");
+    check("the path is stripped from the file name", picture !== undefined, files);
+    check("an image is recognised by its bytes, not its name", picture?.mimeType === "image/png" && files.find((file) => file.fileName === "stranica.png")?.mimeType === "application/octet-stream", files);
+    check("the stored bytes are the uploaded ones", (await attachmentsService.content(picture!.id))?.equals(png) === true);
+    check("the task counts its files", unwrap(await boardService.getStory(marked.id)).attachmentCount === 2);
+    check("a foreign project cannot add a file", !(await attachmentsService.add(foreign.id, marked.id, uploader, { name: "a.txt", data: png })).ok);
+    check("a file over the limit is refused", !(await attachmentsService.add(counted.id, marked.id, uploader, { name: "big", data: Buffer.alloc(10 * 1024 * 1024 + 1) })).ok);
+    check("a foreign project cannot delete a file", !(await attachmentsService.remove(foreign.id, picture!.id, other.id, true)).ok);
+    check("a member cannot delete someone else's file", !(await attachmentsService.remove(counted.id, picture!.id, other.id, false)).ok);
+    unwrap(await attachmentsService.remove(counted.id, picture!.id, owner.id, false));
+    for (let index = files.length - 1; index < 20; index += 1) {
+      unwrap(await attachmentsService.add(counted.id, marked.id, uploader, { name: `${index}.txt`, data: png }));
+    }
+    check("a task holds at most 20 files", !(await attachmentsService.add(counted.id, marked.id, uploader, { name: "x.txt", data: png })).ok);
+
+    console.log("\nNotifications:");
+    const actorA = { id: owner.id, name: "Ana Test" };
+    const actorB = { id: other.id, name: "Boris Test" };
+    await notificationsService.assigned(marked, actorA, other.id);
+    check("someone outside the project sees nothing", (await notificationsService.list(other.id)).length === 0 && (await notificationsService.unread(other.id)) === 0);
+    await db.insert(projectMembers).values({ projectId: counted.id, userId: other.id, role: "member" });
+    const [assignment1] = await notificationsService.list(other.id);
+    check("an assignment names the person and the task", assignment1?.type === "assigned" && assignment1.actorName === "Ana Test" && assignment1.storyTitle === marked.title && !assignment1.read, assignment1);
+    await notificationsService.assigned(marked, actorA, owner.id);
+    await notificationsService.commented(marked, actorB, "Pogledao sam,\n radi.");
+    const [toOwner] = await notificationsService.list(owner.id);
+    check("the author hears about a comment, not about their own actions", toOwner?.type === "comment" && toOwner.excerpt === "Pogledao sam, radi." && (await notificationsService.unread(owner.id)) === 1, toOwner);
+    await notificationsService.markRead(other.id, toOwner.id);
+    check("nobody else can mark a notification read", (await notificationsService.unread(owner.id)) === 1);
+    await notificationsService.markAllRead(owner.id);
+    check("marking all as read clears the counter", (await notificationsService.unread(owner.id)) === 0);
+
+    console.log("\nExport of labels:");
+    const withLabels = await projectExportService.load(counted);
+    check("labels and their links are exported", withLabels.labels.length === 1 && withLabels.storyLabels.length === 1, withLabels.storyLabels);
+    const reread = projectImportSchema.safeParse(JSON.parse(JSON.stringify(withLabels)));
+    check("the export is a valid import", reread.success && projectImportRelationshipError(reread.data) === null, reread.error?.issues[0]);
+    const copy = await projectImportService.import(reread.data!, { id: owner.id, email: owner.email }, true);
+    if (copy.status === "imported") {
+      created.push(copy.projectId);
+      const copied = (await boardService.getBacklog(copy.projectId)).flatMap((story) => story.labels.map((label) => label.name));
+      check("an import brings the labels back", copied.length === 1 && copied[0] === "Hitno", copied);
+    } else check("the export imports", false, copy);
+
+    console.log("\nPassword reset:");
+    const smtp = await startFakeSmtp();
+    Object.assign(process.env, { SMTP_HOST: "127.0.0.1", SMTP_PORT: String(smtp.port), SMTP_FROM: "boards@example.com" });
+    await auth.api.requestPasswordReset({ body: { email: "nobody@example.com" } });
+    await auth.api.requestPasswordReset({ body: { email: owner.email } });
+    const mail = await nextMessage(smtp, 1);
+    const resetToken = /\/reset\?token=([A-Za-z0-9_-]+)/.exec(mail)?.[1];
+    check("only the known address receives a link", smtp.messages.length === 1 && mail.includes(owner.email) && resetToken !== undefined, mail.slice(0, 200));
+    const stored = await db.select().from(verifications);
+    check("the database does not hold the link's token", stored.length > 0 && stored.every((row) => !row.identifier.includes(resetToken!)), stored);
+    await auth.api.requestPasswordReset({ body: { email: owner.email } });
+    const second = /\/reset\?token=([A-Za-z0-9_-]+)/.exec(await nextMessage(smtp, 2))![1];
+    await auth.api.signInEmail({ body: { email: owner.email, password: owner.password } });
+    await auth.api.resetPassword({ body: { token: resetToken!, newPassword: "a-brand-new-password" } });
+    const rejects = (run: () => Promise<unknown>) => run().then(() => false, () => true);
+    check("the old password stops working", await rejects(() => auth.api.signInEmail({ body: { email: owner.email, password: owner.password } })));
+    check("earlier sessions are signed out", (await db.select().from(sessions).where(eq(sessions.userId, owner.id))).length === 0);
+    check("the new password works", !(await rejects(() => auth.api.signInEmail({ body: { email: owner.email, password: "a-brand-new-password" } }))));
+    check("a link works once", await rejects(() => auth.api.resetPassword({ body: { token: resetToken!, newPassword: "another-password" } })));
+    check("an older link stops working too", await rejects(() => auth.api.resetPassword({ body: { token: second, newPassword: "another-password" } })));
+    await smtp.close();
 
     console.log("\nTrash:");
     check("restore of an active project is rejected", !(await projectsService.restore(pid)).ok);

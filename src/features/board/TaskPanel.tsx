@@ -9,7 +9,7 @@ import { ConfirmDialog, SidePanel } from "@/components/ui/overlay";
 import { Select } from "@/components/ui/select";
 import { useAction } from "@/components/ui/use-action";
 import { columnFraction } from "@/domain/services/story-state";
-import { BUG_STATUSES, fullName, type BoardColumnDto, type CommentDto, type ProjectMemberDto, type SprintDto, type StoryDto, type StoryTaskDto } from "@/domain/types";
+import { BUG_STATUSES, fullName, type BoardColumnDto, type CommentDto, type LabelDto, type ProjectMemberDto, type SprintDto, type StoryDto, type StoryTaskDto } from "@/domain/types";
 import { fmt } from "@/i18n/config";
 import { useI18n } from "@/i18n/I18nProvider";
 import { setBugStatusAction } from "@/lib/actions/qa.actions";
@@ -25,12 +25,15 @@ import {
   setStoryTaskDoneAction,
   updateStoryFullAction,
 } from "@/lib/actions/board.actions";
+import { LabelPicker } from "@/features/labels/LabelPicker";
+import { Attachments } from "./Attachments";
 
 export interface BoardContext {
   projectId: string;
   columns: BoardColumnDto[];
   members: ProjectMemberDto[];
   sprints: SprintDto[];
+  labels: LabelDto[];
   currentUserId: string;
   canEdit: boolean;
   canManage: boolean;
@@ -69,7 +72,7 @@ function Section({ title, aside, children }: { title: string; aside?: ReactNode;
   );
 }
 
-function TaskDetails({ story, onClose, projectId, columns, members, sprints, currentUserId, canEdit, canManage }: TaskPanelProps & { story: StoryDto }) {
+function TaskDetails({ story, onClose, projectId, columns, members, sprints, labels, currentUserId, canEdit, canManage }: TaskPanelProps & { story: StoryDto }) {
   const { dict } = useI18n();
   const t = dict.story;
   const { run, pending } = useAction();
@@ -234,6 +237,17 @@ function TaskDetails({ story, onClose, projectId, columns, members, sprints, cur
             )}
           </Section>
 
+          <Section title={dict.attachments.title} aside={story.attachmentCount > 0 && <Mono>{story.attachmentCount}</Mono>}>
+            <Attachments
+              projectId={projectId}
+              storyId={story.id}
+              count={story.attachmentCount}
+              currentUserId={currentUserId}
+              canEdit={canEdit}
+              canManage={canManage}
+            />
+          </Section>
+
           <Section title={t.comments}>
             {comments?.length === 0 && <p className="text-sm text-mute">{t.noComments}</p>}
             <ul className="flex flex-col gap-3">
@@ -290,6 +304,11 @@ function TaskDetails({ story, onClose, projectId, columns, members, sprints, cur
               ]}
             />
           </Field>
+          {(canEdit || story.labels.length > 0) && (
+            <Field group label={dict.labels.title}>
+              <LabelPicker projectId={projectId} storyId={story.id} labels={labels} selected={story.labels} disabled={!canEdit} />
+            </Field>
+          )}
           <Field group label={t.priority}>
             <Select
               label={t.priority}

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { projectKeyFromName } from "@/domain/services/project-key";
+import { LABEL_COLORS } from "@/domain/types/label.types";
 import { projectRoleSchema, repoUrlSchema } from "./project.schema";
 
 const uuid = z.string().uuid();
@@ -140,6 +141,13 @@ const currentSchema = z.object({
     detail: z.string().max(500),
     createdAt: isoTimestamp,
   }).strict()),
+  // Absent from exports made before labels existed.
+  labels: z.array(z.object({
+    id: uuid,
+    name: z.string().trim().min(1).max(40),
+    color: z.enum(LABEL_COLORS),
+  }).strict()).default([]),
+  storyLabels: z.array(z.object({ storyId: uuid, labelId: uuid }).strict()).default([]),
 }).strict();
 
 /**
@@ -205,6 +213,7 @@ export function projectImportRelationshipError(data: ProjectImportData): string 
     data.comments.map((item) => item.id),
     data.retrospectives.map((item) => item.id),
     data.activities.map((item) => item.id),
+    data.labels.map((item) => item.id),
   ];
   if (idGroups.some((ids) => !uniqueIds(ids))) {
     return "Datoteka sadrži duplirane ID-jeve unutar iste vrste zapisa.";
@@ -217,6 +226,14 @@ export function projectImportRelationshipError(data: ProjectImportData): string 
     data.activities.some((item) => item.projectId !== projectId)
   ) {
     return "Neki zapisi ne pripadaju projektu navedenom u datoteci.";
+  }
+  const labelIds = new Set(data.labels.map((label) => label.id));
+  if (
+    !uniqueIds(data.labels.map((label) => label.name)) ||
+    !uniqueIds(data.storyLabels.map((link) => `${link.storyId} ${link.labelId}`)) ||
+    data.storyLabels.some((link) => !storyIds.has(link.storyId) || !labelIds.has(link.labelId))
+  ) {
+    return "Datoteka sadrži neispravne ili duplirane oznake.";
   }
   if (data.sprints.some((sprint) => sprint.startDate > sprint.endDate)) {
     return "Datum početka sprinta ne može biti posle datuma završetka.";

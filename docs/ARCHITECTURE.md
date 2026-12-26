@@ -32,6 +32,30 @@ actions, which require a solved ALTCHA challenge (`lib/bot-check.ts`, issued by
 `/api/altcha`), apply `ALLOW_SIGNUP` and throttle failed attempts. Invitation,
 testing and session tokens are stored as hashes.
 
+## Password reset
+
+Better Auth issues and checks the token; `lib/password-mail.ts` writes the email.
+The token is stored hashed, works once and for an hour, and a successful reset
+signs the account out everywhere and voids older links. The request answers the
+same whether or not the address has an account, and the message is sent in the
+background so the timing does not differ either. The link is built from
+`BETTER_AUTH_URL`, never from the request's `Host` header.
+
+## Attachments
+
+Stored as `bytea` next to the task they belong to: one `pg_dump` backs up
+everything and deleting a task deletes its files. Uploads go through
+`/api/attachments`, which checks the origin, the size and the role; downloads go
+through `/api/attachments/[id]`, which checks membership. The type is read from
+the bytes: only real images are shown in the browser, everything else is
+downloaded. They are not part of the project export.
+
+## Notifications
+
+Written by the server action that assigns a task or adds a comment. The list and
+the counter join on current memberships, so leaving a project hides its
+notifications. The counter is read by polling a `GET` route.
+
 ## Peer testing
 
 An administrator opens a session and gets a link. An administrator of another

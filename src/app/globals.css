@@ -19,6 +19,15 @@
   --orabg: #ffe9dd;
   --progress: #101112;
   --focus: #101112;
+  /* Label dots; the text beside them stays ink, so contrast does not depend on them. */
+  --label-violet: #6a57e0;
+  --label-blue: #2479d6;
+  --label-teal: #0f8f82;
+  --label-green: #4f9a1f;
+  --label-yellow: #c99a00;
+  --label-orange: #df6b1b;
+  --label-red: #cf3b3b;
+  --label-gray: #7c8078;
   --card-shadow: 0 1px 2px rgb(16 17 18 / 0.06), 0 4px 14px rgb(16 17 18 / 0.05);
   --pop-shadow: 0 4px 8px rgb(16 17 18 / 0.08), 0 16px 40px rgb(16 17 18 / 0.14);
   color-scheme: light;
@@ -39,6 +48,14 @@
   --orabg: #3a2216;
   --progress: #c6ff3d;
   --focus: #c6ff3d;
+  --label-violet: #b3a6ff;
+  --label-blue: #7cc0ff;
+  --label-teal: #6fd8c8;
+  --label-green: #a5e06a;
+  --label-yellow: #f3d36b;
+  --label-orange: #ff9f66;
+  --label-red: #ff8080;
+  --label-gray: #a9ada4;
   --card-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
   --pop-shadow: 0 16px 40px rgb(0 0 0 / 0.6);
   color-scheme: dark;

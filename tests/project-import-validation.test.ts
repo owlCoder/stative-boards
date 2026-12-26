@@ -43,6 +43,8 @@ function validExport(): ProjectImportData {
     comments: [],
     retrospectives: [],
     activities: [],
+    labels: [],
+    storyLabels: [],
   };
 }
 
